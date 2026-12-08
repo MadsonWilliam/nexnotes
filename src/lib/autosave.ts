@@ -65,6 +65,23 @@ export class AutoSaver {
     return this.id;
   }
 
+  /** Stored revision of the open note (for "restore version" requests). */
+  get currentRev(): number {
+    return this.rev;
+  }
+
+  /**
+   * Everything typed is in the database: nothing pending, nothing in flight, no
+   * failing save, no original waiting to be kept. Switching notes requires this,
+   * because the emergency draft holds only ONE text (M2).
+   */
+  isSettled(): boolean {
+    // An original waiting to be kept does NOT count: it only matters before an
+    // overwrite, and with nothing pending nothing will overwrite it (M2 review H1:
+    // every note protected by the M1 safety net blocked switching).
+    return !this.failing && this.inflight === null && (this.pending === null || this.pending === this.lastSaved);
+  }
+
   /**
    * Starts tracking a note (or a new, unsaved draft when null).
    * `detachedId`: the note this text belongs to when it could not be opened now.

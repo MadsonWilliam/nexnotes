@@ -69,6 +69,16 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX note_versions_by_note ON note_versions (note_id, created_at DESC);
     "#,
+    // v3 (M2): tags written as #palavra in the text, kept in step on every save.
+    r#"
+    CREATE TABLE note_tags (
+        note_id TEXT NOT NULL REFERENCES notes (id) ON DELETE CASCADE,
+        tag     TEXT NOT NULL,
+        PRIMARY KEY (note_id, tag)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX note_tags_by_tag ON note_tags (tag);
+    CREATE INDEX notes_trash ON notes (deleted_at) WHERE deleted_at IS NOT NULL;
+    "#,
 ];
 
 pub const LATEST: i64 = MIGRATIONS.len() as i64;

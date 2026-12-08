@@ -4,6 +4,20 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [0.5.0] - 2026-12-08
+
+### Adicionado
+- M2 Organização: várias notas, com nova (Ctrl+N), duplicar (Ctrl+D) e voltar/avançar (Ctrl+[ e Ctrl+]).
+- Busca (Ctrl+P) no texto todo, sem acento, com o trecho destacado, aproximação no título e filtro por `#tag`.
+- Paleta de comandos (Ctrl+K).
+- Fixar nota (Ctrl+Shift+P), também direto na linha da busca.
+- Tags `#palavra` escritas no texto.
+- Lixeira: restaurar ou excluir para sempre (com confirmação); itens saem sozinhos depois de 30 dias.
+- Histórico de versões com prévia e restaurar (o texto atual vira versão antes).
+
+### Corrigido
+- Trocar de nota sempre salva a anterior antes, e o editor não aceita texto no meio da troca.
+
 ## [0.4.0] - 2026-12-08
 
 ### Adicionado

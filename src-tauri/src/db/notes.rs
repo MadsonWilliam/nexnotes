@@ -4,7 +4,7 @@
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
 
-use super::{Db, DbError, now_ms};
+use super::{Db, DbError, now_ms, tags, versions};
 
 /// Hard limit per note (bytes of UTF-8). A notes app is not a file store.
 pub const MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
@@ -213,6 +213,7 @@ pub fn create(db: &Db, body: &str) -> Result<Note, DbError> {
         params![title, body, char_count(body), now],
         |r| r.get(0),
     )?;
+    tags::set(&tx, &id, body)?;
     set_last(&tx, &id)?;
     tx.commit()?;
     Ok(Note {
@@ -229,8 +230,21 @@ pub fn create(db: &Db, body: &str) -> Result<Note, DbError> {
 /// Saves new text if `expected_rev` is still the stored one.
 /// A note that becomes blank is kept (nothing is deleted on its own).
 pub fn save(db: &Db, id: &str, body: &str, expected_rev: i64) -> Result<Saved, DbError> {
+    save_with(db, id, body, expected_rev, now_ms(), None)
+}
+
+/// `keep_current`: also keep the text being replaced as a version with this reason
+/// (restoring a version). Otherwise the automatic history rule applies (M2).
+/// Tags are updated in the same transaction.
+pub(crate) fn save_with(
+    db: &Db,
+    id: &str,
+    body: &str,
+    expected_rev: i64,
+    now: i64,
+    keep_current: Option<&str>,
+) -> Result<Saved, DbError> {
     check_size(body)?;
-    let now = now_ms();
     let title = derive_title(body);
     let mut conn = db.conn();
     let tx = conn.transaction()?;
@@ -264,12 +278,23 @@ pub fn save(db: &Db, id: &str, body: &str, expected_rev: i64) -> Result<Saved, D
         });
     }
     let new_rev = rev + 1;
+    match keep_current {
+        Some(reason) if !is_blank(&stored) => {
+            tx.execute(
+                "INSERT INTO note_versions (note_id, body, reason, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![id, stored, reason, now],
+            )?;
+        }
+        Some(_) => {}
+        None => versions::auto_version(&tx, id, &stored, now)?,
+    }
     tx.execute(
         "UPDATE notes SET body = ?2, title = ?3, char_count = ?4, rev = ?5, updated_at = ?6, last_opened_at = ?6,
                           is_blank = ?7
          WHERE id = ?1",
         params![id, body, title, char_count(body), new_rev, now, is_blank(body)],
     )?;
+    tags::set(&tx, id, body)?;
     set_last(&tx, id)?;
     tx.commit()?;
     Ok(Saved {
@@ -364,6 +389,77 @@ pub fn trash(db: &Db, id: &str) -> Result<(), DbError> {
     let n = db.conn().execute(
         "UPDATE notes SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
         params![id, now_ms()],
+    )?;
+    if n == 0 {
+        Err(DbError::NotFound)
+    } else {
+        Ok(())
+    }
+}
+
+/// Pins or unpins a live note (does not count as an edit: updated_at unchanged).
+pub fn set_pinned(db: &Db, id: &str, pinned: bool) -> Result<(), DbError> {
+    let n = db.conn().execute(
+        "UPDATE notes SET pinned = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, pinned as i64],
+    )?;
+    if n == 0 {
+        Err(DbError::NotFound)
+    } else {
+        Ok(())
+    }
+}
+
+/// New note with the same text (and tags); becomes the last opened note.
+pub fn duplicate(db: &Db, id: &str) -> Result<Note, DbError> {
+    let body: Option<(String, Option<i64>)> = db
+        .conn()
+        .query_row(
+            "SELECT body, deleted_at FROM notes WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    match body {
+        None => Err(DbError::NotFound),
+        Some((_, Some(_))) => Err(DbError::InTrash),
+        Some((body, None)) => create(db, &body),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashedNote {
+    pub id: String,
+    pub title: String,
+    pub char_count: i64,
+    pub deleted_at: i64,
+}
+
+/// Notes in the Trash, most recently deleted first.
+pub fn trash_list(db: &Db, limit: u32, offset: u32) -> Result<Vec<TrashedNote>, DbError> {
+    let conn = db.conn();
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, title, char_count, deleted_at FROM notes WHERE deleted_at IS NOT NULL
+         ORDER BY deleted_at DESC, seq DESC LIMIT ?1 OFFSET ?2",
+    )?;
+    let rows = stmt.query_map(params![limit.clamp(1, 500), offset], |r| {
+        Ok(TrashedNote {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            char_count: r.get(2)?,
+            deleted_at: r.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Erases a note for good, with its versions and tags. Only notes already in the
+/// Trash: a live note can never be erased in one step.
+pub fn delete_forever(db: &Db, id: &str) -> Result<(), DbError> {
+    let n = db.conn().execute(
+        "DELETE FROM notes WHERE id = ?1 AND deleted_at IS NOT NULL",
+        [id],
     )?;
     if n == 0 {
         Err(DbError::NotFound)

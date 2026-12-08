@@ -7,7 +7,9 @@
 
 pub mod migrations;
 pub mod notes;
+pub mod search;
 pub mod settings;
+pub mod tags;
 pub mod versions;
 
 use std::fmt;
@@ -142,11 +144,14 @@ impl Db {
             Err(other) => return Err(other.into_db_error()),
         };
         report.pre_migration_backup = migrations::migrate(&mut conn, dir)?;
-        Ok(Db {
+        let db = Db {
             conn: Mutex::new(conn),
             path,
             report,
-        })
+        };
+        // Notes written before v3 get their tags once.
+        tags::backfill(&db)?;
+        Ok(db)
     }
 }
 

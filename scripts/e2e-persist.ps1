@@ -53,6 +53,7 @@ if (Get-Process nexnotes -ErrorAction SilentlyContinue) { throw "O NexNotes já 
 
 $root = Join-Path $PSScriptRoot "..\__e2e_tmp__"
 $data = Join-Path $root ("persist-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$dataRoot = $data   # cleanup removes all of it
 New-Item -ItemType Directory -Force $data | Out-Null
 $db = Join-Path $data 'nexnotes.db'
 $results = @()
@@ -83,7 +84,7 @@ function Show-App($app) {
 # anything else) takes the focus, stop at once so no key lands in another program.
 class FocusLost : System.Exception { FocusLost([string]$m) : base($m) {} }
 function Type-Text($app, [string]$keys) {
-  $tokens = [regex]::Matches($keys, '\^\{[A-Z]+\}|\{[A-Z]+\}|.') | ForEach-Object { $_.Value }
+  $tokens = [regex]::Matches($keys, '\^\{[A-Z]+\}|\^.|\{[A-Z]+\}|.') | ForEach-Object { $_.Value }
   foreach ($t in $tokens) {
     if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw [FocusLost]::new("foco saiu do NexNotes durante a digitação") }
     [System.Windows.Forms.SendKeys]::SendWait($t)
@@ -160,6 +161,21 @@ try {
   $exited = $q.WaitForExit(5000)
   $made = Test-Path (Join-Path $data5 'nexnotes.db')   # must not even open a database
   Check '5. --quit sem app aberto' ($exited -and -not $made) "saiu=$exited em $($sw.ElapsedMilliseconds) ms; abriu banco=$made"
+  # 6. (M2) Write a note, Ctrl+N, write another, kill: both notes must be stored
+  $data = Join-Path $data 'duas-notas'
+  $db = Join-Path $data 'nexnotes.db'
+  New-Item -ItemType Directory -Force $data | Out-Null
+  $app = Start-App; Show-App $app
+  Type-Text $app "Nota um"
+  Start-Sleep -Milliseconds 400
+  Type-Text $app "^n"
+  Start-Sleep -Milliseconds 800
+  Type-Text $app "Nota dois"
+  Start-Sleep -Milliseconds 1200
+  Stop-Process -Id $app.Proc.Id -Force; $app.Proc.WaitForExit(5000) | Out-Null
+  $rows = Query "SELECT body FROM notes ORDER BY created_at"
+  $bodies = @($rows | ForEach-Object { $_[0] })
+  Check '6. Ctrl+N entre duas notas' ($bodies.Count -eq 2 -and $bodies[0] -eq 'Nota um' -and $bodies[1] -eq 'Nota dois') "notas=$($bodies.Count): $($bodies -join ' | ')"
 }
 catch [FocusLost] {
   # Not an app result either way: the keys stopped before reaching anything else.
@@ -168,7 +184,7 @@ catch [FocusLost] {
 finally {
   foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Milliseconds 300
-  Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
+  Remove-Item -Recurse -Force $dataRoot -ErrorAction SilentlyContinue
 }
 $results | Format-Table -AutoSize -Wrap
 if ($results.Resultado -contains 'FALHOU') { exit 1 }

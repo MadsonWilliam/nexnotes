@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::db::{Db, DbError, notes, settings, versions};
+use crate::db::{Db, DbError, notes, search, settings, tags, versions};
 
 /// Dev/test override so automated runs never touch the owner's notes.
 pub const DATA_DIR_ENV: &str = "NEXNOTES_DATA_DIR";
@@ -108,6 +108,11 @@ pub struct Bootstrap {
 #[tauri::command(async)]
 pub fn notes_bootstrap(storage: State<'_, Storage>) -> Result<Bootstrap, CmdError> {
     let db = db(&storage)?;
+    // Retention (D-052): old Trash items and old versions. A failure here must not
+    // stop the app from opening: it is retried on the next start.
+    if let Err(e) = versions::purge(&db, crate::db::now_ms()) {
+        eprintln!("NexNotes: limpeza da Lixeira adiada: {e}");
+    }
     let path_str = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string());
     Ok(Bootstrap {
         note: notes::last(&db)?,
@@ -154,6 +159,69 @@ pub fn note_trash(storage: State<'_, Storage>, id: String) -> Result<(), CmdErro
 #[tauri::command(async)]
 pub fn note_restore(storage: State<'_, Storage>, id: String) -> Result<(), CmdError> {
     Ok(notes::restore(&*db(&storage)?, &id)?)
+}
+
+// ---------- M2: organization ----------
+
+#[tauri::command(async)]
+pub fn notes_search(
+    storage: State<'_, Storage>,
+    query: String,
+    limit: u32,
+) -> Result<Vec<search::Hit>, CmdError> {
+    Ok(search::search(&*db(&storage)?, &query, limit)?)
+}
+
+#[tauri::command(async)]
+pub fn notes_titles(storage: State<'_, Storage>) -> Result<Vec<notes::NoteSummary>, CmdError> {
+    Ok(search::titles(&*db(&storage)?)?)
+}
+
+#[tauri::command(async)]
+pub fn notes_tags(storage: State<'_, Storage>) -> Result<Vec<(String, i64)>, CmdError> {
+    Ok(tags::all(&*db(&storage)?)?)
+}
+
+#[tauri::command(async)]
+pub fn note_pin(storage: State<'_, Storage>, id: String, pinned: bool) -> Result<(), CmdError> {
+    Ok(notes::set_pinned(&*db(&storage)?, &id, pinned)?)
+}
+
+#[tauri::command(async)]
+pub fn note_duplicate(storage: State<'_, Storage>, id: String) -> Result<notes::Note, CmdError> {
+    Ok(notes::duplicate(&*db(&storage)?, &id)?)
+}
+
+#[tauri::command(async)]
+pub fn trash_list(
+    storage: State<'_, Storage>,
+    limit: u32,
+    offset: u32,
+) -> Result<Vec<notes::TrashedNote>, CmdError> {
+    Ok(notes::trash_list(&*db(&storage)?, limit, offset)?)
+}
+
+#[tauri::command(async)]
+pub fn note_delete_forever(storage: State<'_, Storage>, id: String) -> Result<(), CmdError> {
+    Ok(notes::delete_forever(&*db(&storage)?, &id)?)
+}
+
+#[tauri::command(async)]
+pub fn note_versions(
+    storage: State<'_, Storage>,
+    id: String,
+) -> Result<Vec<versions::Version>, CmdError> {
+    Ok(versions::list(&*db(&storage)?, &id)?)
+}
+
+#[tauri::command(async)]
+pub fn note_version_restore(
+    storage: State<'_, Storage>,
+    id: String,
+    version_id: i64,
+    rev: i64,
+) -> Result<notes::Saved, CmdError> {
+    Ok(versions::restore(&*db(&storage)?, &id, version_id, rev)?)
 }
 
 /// Keeps the stored text before the editor rewrites it (M1 safety net).
