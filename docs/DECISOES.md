@@ -60,6 +60,7 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-048 | 2026-12-08 | Tabelas, imagens e HTML ficam fora do editor no M1; nota que os tem mostra aviso e guarda o original | Extensão de tabela da Beta tem limitação documentada (1 nó por célula); entra no M2 com testes |
 | D-049 | 2026-12-08 | Título limpo de Markdown e com spoiler trocado por "•••" (mesmo algoritmo em Rust e TS) | Um `||senha||` na primeira linha não pode aparecer no título nem na lista |
 | D-050 | 2026-12-08 | Títulos 1 a 6 no editor | `####` perdia o título; custo zero |
+| D-051 | 2026-12-08 | **Decidido pelo dono:** meta de memória privada com a janela escondida passa a **≤ 112 MB** (substitui a linha de memória escondida de D-020; as outras metas de D-020 continuam) | Com o editor rico (M1) e o modo econômico adiantado, o medido é 110,4–111,4 MB; o Raycast usa 635 MB na mesma máquina |
 | D-021 | 2026-12-08 | Se o atalho estiver ocupado (ex.: Raycast no Alt + /), o app abre a janela mostrando o motivo, em vez de falhar em silêncio | Sem atalho o app ficaria invisível. O dono usa o Raycast hoje com o mesmo atalho |
 
 ## Em aberto (preciso do dono)

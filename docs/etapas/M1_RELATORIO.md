@@ -12,7 +12,7 @@
 | 4 | Menu `/` e barra usáveis só com teclado | ✅ setas, Enter/Tab, Esc (Esc fecha o menu, não a janela). ⚠️ Posição do menu corrigida depois do print e não conferida de novo na tela |
 | 5 | e2e da E02 passa com o editor | ✅ 15/15 (3 rodadas) no build final |
 | 6 | Revisão independente com achados reais corrigidos | ✅ 2 Altos, 3 Médios e 10 Baixos (abaixo) |
-| 7 | Memória escondida ≤ 110 MB, senão adiantar o modo econômico | ⚠️ Modo econômico adiantado (memória baixa do WebView2 quando escondido): 113,4 → **110,6 MB**. No limite; ver "Precisa do dono" |
+| 7 | Memória escondida ≤ 110 MB, senão adiantar o modo econômico | ✅ Modo econômico adiantado: 113,4 → **110,6 MB**, dentro da nova meta de 112 MB aceita pelo dono (D-051) |
 
 ## O que foi feito
 
@@ -102,7 +102,7 @@ Nenhuma.
 
 ## Precisa do dono
 
-1. **Memória:** a meta de 100 MB (D-020) virou ~110 MB com o editor, mesmo com o modo econômico. Aceitar ~112 MB como nova meta (o Raycast usa 635 MB) ou pedir que eu procure mais cortes antes do merge?
+1. ~~Memória~~: o dono aceitou ≤ 112 MB como nova meta (D-051). O M1 (110,6 MB) está dentro.
 2. **Ok para o merge** (risco Alto).
 3. Teste à mão: `/` (menu perto do cursor), colar um script do PowerShell com `#` e recuo, Ctrl+clique num link, tema claro.
 
