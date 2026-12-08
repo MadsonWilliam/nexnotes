@@ -12,6 +12,7 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-023 | 2026-12-08 | **Sem certificado de assinatura.** Distribuição pelo **winget** (manifesto no repositório e envio ao `microsoft/winget-pkgs` no M5), mais um script de instalação; o instalador `.exe` (NSIS) continua sendo gerado e publicado nas releases | Escolha de risco aceita pelo dono: o aviso do SmartScreen fica. Não insistir. O winget aponta para o `.exe` da release, então os dois caminhos usam o mesmo instalador |
 | D-024 | 2026-12-08 | Repositório **público** no GitHub do dono (`MadsonWilliam/nexnotes`) | Pedido do dono. Revisa D-013: em repositório público o CI é gratuito e sem cota, então roda em toda PR para `main` e em push na `main` |
 | D-025 | 2026-12-08 | **Cor própria e marcante** para o NexNotes (não o azul Nexium), no espírito do Raycast, com cor de destaque **personalizável**. O texto sobre qualquer cor escolhida é calculado automaticamente: claro sobre cor escura, escuro sobre cor clara, sempre com contraste AA | Pedido do dono. Substitui a parte de cor de D-010; as fontes de D-010 continuam. A proposta da cor sai na E03 |
+| D-027 | 2026-12-08 | **A identidade visual da Nexium não é pública.** Os PDFs de marca ficam só na máquina (`docs/*.pdf` no `.gitignore`); o histórico do GitHub foi reescrito sem o arquivo | Pedido do dono |
 | D-026 | 2026-12-08 | **Sem importação do Raycast** | O dono vai higienizar e trazer as notas por conta própria. Exportar/importar Markdown (M4) continua |
 
 ## Propostas do executor (valem até o dono ajustar)
