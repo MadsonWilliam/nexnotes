@@ -1,6 +1,6 @@
 # Relatório — E02 Dados
 
-**Status:** Concluída. Aguarda o ok do dono para o merge (entrega Crítica).
+**Status:** Concluída e na `main` (PR #3, 2026-12-08), com ok do dono e CI verde (build 6 min 50 s).
 
 ## Critérios de aceite
 
@@ -97,8 +97,8 @@ Nenhuma.
 
 ## Precisa do dono
 
-1. **Ok para o merge da E02** (Crítica). Depois do merge da E01 (PR #2, CI verde).
-2. Teste rápido seu: instalar o `src-tauri\target\release\bundle\nsis\NexNotes_0.2.0_x64-setup.exe` (ou rodar o `.exe`), escrever, fechar pela bandeja, abrir de novo. Com o Raycast aberto, o NexNotes vai avisar que o Alt + / está ocupado.
+1. ~~Ok para o merge da E02~~: dado em 2026-12-08.
+2. Teste rápido seu (pendente): instalar o `src-tauri\target\release\bundle\nsis\NexNotes_0.2.0_x64-setup.exe` (ou rodar o `.exe`), escrever, fechar pela bandeja, abrir de novo. Com o Raycast aberto, o NexNotes vai avisar que o Alt + / está ocupado.
 
 ## Análise do executor
 
