@@ -13,6 +13,8 @@
 param(
   [string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\nexnotes.exe",
   [int]$Rounds = 10,
+  # Memory and CPU only: never shows the window (does not take the focus from the user).
+  [switch]$MemoryOnly,
   # Experiment only: extra WebView2 browser arguments via the runtime's env var.
   [string]$WebViewArgs = ''
 )
@@ -120,6 +122,7 @@ try {
   $cpuPct = [math]::Round(($t1 - $t0) / (10000 * [Environment]::ProcessorCount) * 100, 3)
 
   $times = @(); $focusOk = 0
+  if ($MemoryOnly) { $Rounds = 0; $open = [pscustomobject]@{ PrivadaMB = 'n/d'; WorkingSetMB = 'n/d' } }
   for ($i = 0; $i -lt $Rounds; $i++) {
     $w = [Diagnostics.Stopwatch]::StartNew()
     Send-Hotkey
@@ -134,11 +137,13 @@ try {
     while ([NN]::IsWindowVisible($hwnd) -and $w2.ElapsedMilliseconds -lt 2000) { }
     Start-Sleep -Milliseconds 300
   }
-  $sorted = $times | Sort-Object
-  $installer = Get-ChildItem "$PSScriptRoot\..\src-tauri\target\release\bundle\nsis\*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+  $sorted = @($times | Sort-Object)
+  if ($sorted.Count -eq 0) { $sorted = @([double]::NaN) }
+  # Newest installer (older versions may still be in the folder).
+  $installer = Get-ChildItem "$PSScriptRoot\..\src-tauri\target\release\bundle\nsis\*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
   [pscustomobject]@{
-    'Instalador (MB)'              = if ($installer) { [math]::Round($installer.Length / 1MB, 2) } else { 'n/d' }
+    'Instalador (MB)'              = if ($installer) { "$([math]::Round($installer.Length / 1MB, 2)) ($($installer.Name))" } else { 'n/d' }
     'Início até a janela existir (ms)' = $startMs
     'Escondida: processos'         = $hidden.Processos
     'Escondida: memória privada (MB)' = $hidden.PrivadaMB

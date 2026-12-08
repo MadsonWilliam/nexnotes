@@ -22,7 +22,16 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 
-import App, { countChars } from "./App";
+import App, { countChars, overlayIsOpen } from "./App";
+import { DEFAULT_APPEARANCE } from "./theme/theme";
+import type { AppearanceApi } from "./theme/appearance";
+
+/** Appearance never touches Rust in these tests. */
+const fakeLook: AppearanceApi = {
+  load: vi.fn(async () => DEFAULT_APPEARANCE),
+  save: vi.fn(async () => {}),
+  setEffect: vi.fn(async () => {}),
+};
 import { shouldHideOnKey } from "./lib/window";
 import type { Draft, DraftStore } from "./lib/draft";
 import type { Bootstrap, Note, NotesApi } from "./lib/notes";
@@ -107,21 +116,21 @@ describe("countChars", () => {
 
 describe("App", () => {
   it("starts empty with a placeholder title when there are no notes", async () => {
-    render(<App api={fakeApi()} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={fakeApi()} drafts={memDrafts()} />);
     expect(screen.getByText("Nova nota")).toBeTruthy();
     await waitFor(() => expect((screen.getByLabelText("Texto da nota") as HTMLTextAreaElement).readOnly).toBe(false));
     expect(screen.getByText("0 caracteres")).toBeTruthy();
   });
 
   it("opens on the last note", async () => {
-    render(<App api={fakeApi(note("a", "Última nota\ncorpo"))} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={fakeApi(note("a", "Última nota\ncorpo"))} drafts={memDrafts()} />);
     expect(await screen.findByText("Última nota")).toBeTruthy();
     expect((screen.getByLabelText("Texto da nota") as HTMLTextAreaElement).value).toBe("Última nota\ncorpo");
   });
 
   it("uses the first line as the title and saves after typing", async () => {
     const api = fakeApi();
-    render(<App api={api} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
     const area = screen.getByLabelText("Texto da nota") as HTMLTextAreaElement;
     await waitFor(() => expect(area.readOnly).toBe(false));
     fireEvent.change(area, { target: { value: "Primeira linha é título\nola tudo bem ?" } });
@@ -132,7 +141,7 @@ describe("App", () => {
 
   it("losing focus saves at once (no 300 ms wait)", async () => {
     const api = fakeApi(note("a", "x"));
-    render(<App api={api} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
     const area = (await screen.findByDisplayValue("x")) as HTMLTextAreaElement;
     vi.useFakeTimers();
     fireEvent.change(area, { target: { value: "x editado" } });
@@ -147,7 +156,7 @@ describe("App", () => {
   it("Esc: the save finishes BEFORE the window is hidden", async () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 50);
-    render(<App api={api} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "antes de esconder" } });
     fireEvent.keyDown(window, { key: "Escape" });
@@ -160,7 +169,7 @@ describe("App", () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 50);
     const drafts = memDrafts();
-    render(<App api={api} drafts={drafts} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={drafts} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "antes de sair" } });
     await act(async () => flushHandler?.());
@@ -176,7 +185,7 @@ describe("App", () => {
   it("a hide still waiting for a save is cancelled if the window is shown again", async () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 80);
-    render(<App api={api} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "lento" } });
     fireEvent.keyDown(window, { key: "Escape" });
@@ -190,7 +199,7 @@ describe("App", () => {
   it("re-applies an emergency draft on open and saves it", async () => {
     const api = fakeApi(note("a", "velho"));
     const drafts = memDrafts({ noteId: "a", body: "texto que não salvou", at: 1 });
-    render(<App api={api} drafts={drafts} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={drafts} />);
     expect(await screen.findByDisplayValue("texto que não salvou")).toBeTruthy();
     expect(screen.getByText(/Recuperamos/)).toBeTruthy();
     await waitFor(() => expect(api.saved).toEqual(["texto que não salvou"]));
@@ -203,7 +212,7 @@ describe("App", () => {
       throw { code: "io", message: "disco cheio" };
     });
     const drafts = memDrafts();
-    render(<App api={api} drafts={drafts} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={drafts} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "não perder" } });
     expect(await screen.findByText(/Não salvo/)).toBeTruthy();
@@ -214,7 +223,7 @@ describe("App", () => {
     invoke.mockImplementation((cmd: string) =>
       Promise.resolve(cmd === "hotkey_status" ? { shortcut: "Alt+/", error: "O atalho Alt+/ já está sendo usado" } : undefined),
     );
-    render(<App api={fakeApi()} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={fakeApi()} drafts={memDrafts()} />);
     expect((await screen.findByRole("alert")).textContent).toContain("já está sendo usado");
   });
 
@@ -222,15 +231,31 @@ describe("App", () => {
     invoke.mockImplementation((cmd: string) =>
       Promise.resolve(cmd === "hotkey_status" ? { shortcut: "Alt+/", error: null } : undefined),
     );
-    render(<App api={fakeApi()} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={fakeApi()} drafts={memDrafts()} />);
     await screen.findByText("Nova nota");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // E03: Esc inside a dialog/menu closes that, never the whole window.
+  it("Esc does not hide the window while a dialog or menu is open", async () => {
+    recordInvoke();
+    render(<App appearanceApi={fakeLook} api={fakeApi(note("a", "x"))} drafts={memDrafts()} />);
+    await screen.findByDisplayValue("x");
+    const dlg = document.createElement("div");
+    dlg.setAttribute("role", "dialog");
+    document.body.appendChild(dlg);
+    expect(overlayIsOpen()).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(timeline).not.toContain("invoke:hide_window");
+    dlg.remove();
+    expect(overlayIsOpen()).toBe(false);
   });
 
   it("close button saves, then hides (never quits)", async () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 50);
-    render(<App api={api} drafts={memDrafts()} />);
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "pelo X" } });
     fireEvent.click(screen.getByLabelText("Esconder (Esc)"));

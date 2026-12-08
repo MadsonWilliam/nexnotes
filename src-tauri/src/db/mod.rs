@@ -7,6 +7,7 @@
 
 pub mod migrations;
 pub mod notes;
+pub mod settings;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
