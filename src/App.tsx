@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getHotkeyStatus, hideWindow, shouldHideOnKey, type HotkeyStatus } from "./lib/window";
@@ -7,6 +7,21 @@ import { localDraftStore, type DraftStore } from "./lib/draft";
 import { flushDone, notesApi, type NotesApi } from "./lib/notes";
 import { startup } from "./lib/startup";
 import { deriveTitle, isBlank } from "./lib/title";
+import { useAppearance } from "./theme/useAppearance";
+import type { AppearanceApi } from "./theme/appearance";
+import { appearanceApi as defaultAppearanceApi } from "./theme/appearance";
+import { IconButton } from "./ui/controls";
+
+// Loaded only when opened: keeps them (and Radix Dialog/Select) out of memory while the
+// window sits hidden all day (performance budget, D-020).
+const AppearanceDialog = lazy(() => import("./AppearanceDialog").then((m) => ({ default: m.AppearanceDialog })));
+const Showcase = lazy(() => import("./Showcase").then((m) => ({ default: m.Showcase })));
+import { Menu } from "./ui/overlays";
+
+/** A dialog, menu or select list is open: Esc belongs to it, not to "hide the window". */
+export function overlayIsOpen(doc: Document = document): boolean {
+  return doc.querySelector('[role="dialog"], [data-radix-popper-content-wrapper]') !== null;
+}
 
 const FLUSH_EVENT = "nexnotes://flush";
 /** Esc/✕ never wait longer than this before hiding (hiding does not stop the save). */
@@ -44,11 +59,14 @@ function statusLabel(s: SaveStatus): string {
   }
 }
 
-type Props = { api?: NotesApi; drafts?: DraftStore };
+type Props = { api?: NotesApi; drafts?: DraftStore; appearanceApi?: AppearanceApi };
 
-/** E02 screen: plain text area with autosave. The rich editor arrives in M1. */
-export default function App({ api = notesApi, drafts: draftsProp }: Props) {
+/** Plain text area with autosave (E02) in the design system (E03). The rich editor arrives in M1. */
+export default function App({ api = notesApi, drafts: draftsProp, appearanceApi = defaultAppearanceApi }: Props) {
   const drafts = useMemo(() => draftsProp ?? localDraftStore(), [draftsProp]);
+  const look = useAppearance(appearanceApi);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [showcaseOpen, setShowcaseOpen] = useState(false);
   const [text, setText] = useState("");
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
@@ -107,7 +125,8 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
   // Esc: save, then hide.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (shouldHideOnKey(e)) {
+      // A dialog/menu takes its own Esc (closes itself); only a bare Esc hides the window.
+      if (shouldHideOnKey(e) && !overlayIsOpen()) {
         e.preventDefault();
         saveThenHide();
       }
@@ -180,19 +199,32 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
   return (
     <div className="shell">
       <header className="bar" data-tauri-drag-region>
+        <Menu
+          label="Mais ações"
+          items={[
+            { label: "Aparência", icon: "palette", onSelect: () => setAppearanceOpen(true) },
+            { label: "Componentes (vitrine)", icon: "grid", onSelect: () => setShowcaseOpen(true) },
+          ]}
+        />
         <span className="bar-title" data-tauri-drag-region>
           {title}
         </span>
-        <button
-          type="button"
-          className="bar-close"
-          aria-label="Esconder (Esc)"
-          title="Esconder (Esc)"
-          onClick={saveThenHide}
-        >
-          ✕
-        </button>
+        <IconButton icon="close" label="Esconder (Esc)" onClick={saveThenHide} />
       </header>
+      <Suspense fallback={null}>
+        {appearanceOpen && (
+          <AppearanceDialog
+            open
+            onOpenChange={setAppearanceOpen}
+            look={look}
+            onShowcase={() => {
+              setAppearanceOpen(false);
+              setShowcaseOpen(true);
+            }}
+          />
+        )}
+        {showcaseOpen && <Showcase open onOpenChange={setShowcaseOpen} look={look} />}
+      </Suspense>
       {hotkey?.error && (
         <div className="notice" role="alert">
           {hotkey.error}

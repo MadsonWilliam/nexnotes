@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::db::{Db, DbError, notes};
+use crate::db::{Db, DbError, notes, settings};
 
 /// Dev/test override so automated runs never touch the owner's notes.
 pub const DATA_DIR_ENV: &str = "NEXNOTES_DATA_DIR";
@@ -154,6 +154,62 @@ pub fn note_trash(storage: State<'_, Storage>, id: String) -> Result<(), CmdErro
 #[tauri::command(async)]
 pub fn note_restore(storage: State<'_, Storage>, id: String) -> Result<(), CmdError> {
     Ok(notes::restore(&*db(&storage)?, &id)?)
+}
+
+#[tauri::command(async)]
+pub fn setting_get(storage: State<'_, Storage>, name: String) -> Result<Option<String>, CmdError> {
+    Ok(settings::get(&*db(&storage)?, &name)?)
+}
+
+#[tauri::command(async)]
+pub fn setting_set(
+    storage: State<'_, Storage>,
+    name: String,
+    value: String,
+) -> Result<(), CmdError> {
+    Ok(settings::set(&*db(&storage)?, &name, &value)?)
+}
+
+// ---------- Window appearance ----------
+
+/// Backdrop behind the (transparent) webview. Mica/Acrylic are Windows 11 effects;
+/// on older Windows the call fails quietly and the window stays as it is.
+#[tauri::command]
+pub fn window_set_effect(
+    window: tauri::WebviewWindow,
+    effect: String,
+    dark: bool,
+) -> Result<(), CmdError> {
+    use tauri::window::{Effect, EffectsBuilder};
+    let fx = match effect.as_str() {
+        "mica" => Some(if dark {
+            Effect::MicaDark
+        } else {
+            Effect::MicaLight
+        }),
+        "acrylic" => Some(Effect::Acrylic),
+        "none" => None,
+        _ => {
+            return Err(CmdError {
+                code: "invalid",
+                message: "efeito de janela desconhecido".into(),
+            });
+        }
+    };
+    let theme = Some(if dark {
+        tauri::Theme::Dark
+    } else {
+        tauri::Theme::Light
+    });
+    let _ = window.set_theme(theme);
+    let result = match fx {
+        Some(e) => window.set_effects(EffectsBuilder::new().effect(e).build()),
+        None => window.set_effects(None),
+    };
+    result.map_err(|e| CmdError {
+        code: "effect",
+        message: format!("não foi possível aplicar o efeito: {e}"),
+    })
 }
 
 // ---------- Quit gate ----------

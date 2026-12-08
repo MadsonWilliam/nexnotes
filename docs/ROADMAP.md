@@ -7,7 +7,7 @@ Cada entrega só começa com a anterior fechada. Cada uma mede o orçamento de d
 |---|---|---|---|---|
 | **E01** | Fundação: repositório, Tauri 2 + React, janela flutuante, Alt + /, bandeja, instalador, primeira medição de desempenho | Média | — | ✅ Entregue (0.1.0, PR #2, 2026-12-08) |
 | **E02** | Dados: SQLite (WAL + FTS5), migrations, salvar automático, abrir na última nota, testes de perda de dados | **Crítica** | E01 | ✅ Entregue (0.2.0, PR #3, 2026-12-08, com ok do dono) |
-| **E03** | Design system: tokens Nexium, escuro/claro/sistema, transparência, componentes base, vitrine | Média | E01 | Planejada |
+| **E03** | Design system: cor própria (Iris), escuro/claro/sistema, transparência, componentes base, vitrine | Média | E01 | Concluída (0.3.0), PR aberta |
 | **M1** | Editor: primeira linha título, atalhos Markdown, menu `/`, código com cores e copiar, spoiler, marca-texto, tarefas, avisos, barra de formatação, colar limpo | Alta | E02, E03 | Planejada |
 | **M2** | Organização: Ctrl + K, Ctrl + P com busca no texto todo, fixar, tags, voltar/avançar, duplicar, Lixeira, histórico de versões | Alta | M1 | Planejada |
 | **M3** | Personalização: tela de Configurações completa, atalhos editáveis, posição por monitor, iniciar com o Windows, modo econômico | Média | M2 | Planejada |

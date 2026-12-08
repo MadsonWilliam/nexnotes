@@ -125,6 +125,9 @@ pub fn run() {
             commands::note_trash,
             commands::note_restore,
             commands::flush_done,
+            commands::setting_get,
+            commands::setting_set,
+            commands::window_set_effect,
         ])
         .setup(|app| {
             // Reaching setup means we are the first instance: with `--quit` and no
