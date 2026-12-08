@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Mede o orçamento de desempenho do NexNotes (BLUEPRINT, seção 6) no executável de produção.
 

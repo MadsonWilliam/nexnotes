@@ -1,3 +1,5 @@
+mod commands;
+mod db;
 mod hotkey;
 mod window;
 
@@ -39,6 +41,11 @@ fn hotkey_error_message(shortcut: &str, err: &hotkey::HotkeyError) -> String {
     }
 }
 
+fn wants_quit(args: &[String]) -> bool {
+    // Whether the plugin includes argv[0] or not, no program is called "--quit".
+    args.iter().any(|a| a == "--quit")
+}
+
 #[tauri::command]
 fn hide_window(app: AppHandle) {
     window::hide(&app);
@@ -61,7 +68,8 @@ fn setup_tray(app: &tauri::App, shortcut: &str) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => window::show(app),
-            "quit" => app.exit(0),
+            // Never exit before the screen confirms its last save (E02).
+            "quit" => commands::request_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -97,11 +105,31 @@ fn setup_hotkey(app: &tauri::App, shortcut: &str) -> HotkeyStatus {
 pub fn run() {
     tauri::Builder::default()
         // Must be the first plugin (Tauri docs). A second launch just shows the window.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            window::show(app);
+        // `nexnotes.exe --quit` asks the running app to save and exit (same path as the tray).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if wants_quit(&args) {
+                commands::request_quit(app);
+            } else {
+                window::show(app);
+            }
         }))
-        .invoke_handler(tauri::generate_handler![hide_window, hotkey_status])
+        .manage(commands::QuitGate::default())
+        .invoke_handler(tauri::generate_handler![
+            hide_window,
+            hotkey_status,
+            commands::notes_bootstrap,
+            commands::note_open,
+            commands::note_create,
+            commands::note_save,
+            commands::note_list,
+            commands::note_trash,
+            commands::note_restore,
+            commands::flush_done,
+        ])
         .setup(|app| {
+            // Storage first: the screen asks for the last note as soon as it loads.
+            let storage = commands::open_storage(app.handle());
+            app.manage(storage);
             let shortcut = chosen_hotkey(std::env::var(HOTKEY_ENV).ok());
             setup_tray(app, &shortcut)?;
             let status = setup_hotkey(app, &shortcut);
@@ -140,6 +168,15 @@ mod tests {
         assert_eq!(chosen_hotkey(None), DEFAULT_HOTKEY);
         assert_eq!(chosen_hotkey(Some("  ".into())), DEFAULT_HOTKEY);
         assert_eq!(chosen_hotkey(Some(" Ctrl+Alt+/ ".into())), "Ctrl+Alt+/");
+    }
+
+    #[test]
+    fn quit_flag_is_an_exact_argument() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(wants_quit(&a(&["nexnotes.exe", "--quit"])));
+        assert!(!wants_quit(&a(&["nexnotes.exe"])));
+        assert!(wants_quit(&a(&["--quit"])), "with or without argv[0]");
+        assert!(!wants_quit(&a(&["nexnotes.exe", "--quitx"])));
     }
 
     #[test]
