@@ -1,6 +1,6 @@
 # Relatório — M2 Organização
 
-**Status:** Concluído. Aguarda o ok do dono para o merge (risco Alto).
+**Status:** Entregue (0.5.0). Ok do dono e CI verde; merge no PR #7.
 
 ## Critérios de aceite
 
