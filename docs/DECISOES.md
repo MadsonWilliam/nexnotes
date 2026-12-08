@@ -53,6 +53,13 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-041 | 2026-12-08 | Configurações guardadas no banco (`app_state`, chaves `setting.*`), não no `localStorage` | O `localStorage` some se a pasta do WebView for limpa; as configurações devem acompanhar o backup das notas (M4) |
 | D-042 | 2026-12-08 | Diálogos (Aparência, vitrine) carregados só quando abertos (`React.lazy`) | Medido: memória escondida 105,3 → 102,4 MB. A janela passa o dia escondida; o que não aparece não deve ocupar memória |
 | D-043 | 2026-12-08 | Tudo que mostra a janela em teste automático (prints, medição do atalho, e2e) só roda com o ok do dono; `measure.ps1 -MemoryOnly` mede sem mostrar a janela | O print tomou o foco enquanto o dono jogava |
+| D-044 | 2026-12-08 | Editor Tiptap 3.35.2 com a extensão **oficial e Beta** de Markdown, **com rede de proteção**: nota cujo Markdown mudaria tem o original copiado para `note_versions` (migration v2) antes da primeira gravação; abrir nunca grava | Edição visual em Markdown sem escrever um parser; a Beta tem casos não documentados, então nada pode depender só dela |
+| D-045 | 2026-12-08 | Proteções próprias sobre a Beta: começo de linha de parágrafo escapado, `||`/`==` soltos escapados, cerca de código variável, `FastTaskList` (corrige parse quadrático), link solto só quando seguro. **Testes de ida e volta nos dois sentidos são obrigatórios a cada atualização do Tiptap** | Achados da revisão independente do M1 (2 Altos) e da medição de desempenho |
+| D-046 | 2026-12-08 | Ctrl+clique abre links `https`, `http` (intranet) e `mailto` pelo plugin oficial `opener`; nada mais | Links úteis do dia a dia, sem `file:`, `javascript:` etc. |
+| D-047 | 2026-12-08 | Parte do modo econômico adiantada: WebView2 com `MemoryUsageTargetLevel = Low` enquanto a janela está escondida | O editor somou ~10 MB; reduziu 113,4 → 110,6 MB |
+| D-048 | 2026-12-08 | Tabelas, imagens e HTML ficam fora do editor no M1; nota que os tem mostra aviso e guarda o original | Extensão de tabela da Beta tem limitação documentada (1 nó por célula); entra no M2 com testes |
+| D-049 | 2026-12-08 | Título limpo de Markdown e com spoiler trocado por "•••" (mesmo algoritmo em Rust e TS) | Um `||senha||` na primeira linha não pode aparecer no título nem na lista |
+| D-050 | 2026-12-08 | Títulos 1 a 6 no editor | `####` perdia o título; custo zero |
 | D-021 | 2026-12-08 | Se o atalho estiver ocupado (ex.: Raycast no Alt + /), o app abre a janela mostrando o motivo, em vez de falhar em silêncio | Sem atalho o app ficaria invisível. O dono usa o Raycast hoje com o mesmo atalho |
 
 ## Em aberto (preciso do dono)

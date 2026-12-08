@@ -57,13 +57,87 @@ pub fn derive_title(body: &str) -> String {
         .or_else(|| line.strip_prefix("- "))
         .or_else(|| line.strip_prefix("> "))
         .unwrap_or(line);
-    let line = trim_ws(line);
+    let cleaned = clean_inline(trim_ws(line));
+    let line = trim_ws(&cleaned);
     if line.is_empty() {
         return UNTITLED.to_string();
     }
     let mut out: String = line.chars().take(TITLE_MAX_CHARS).collect();
     if line.chars().count() > TITLE_MAX_CHARS {
         out.push('…');
+    }
+    out
+}
+
+/// Markdown inline syntax out of a title line (M1 review, L8): escapes undone,
+/// `**` `~~` `==` and backticks dropped, a few entities decoded, and a spoiler
+/// shown as "•••" so a secret never appears in the title or the note list.
+/// Same algorithm as `cleanInline` in src/lib/title.ts.
+pub fn clean_inline(line: &str) -> String {
+    const ENTITIES: [(&str, &str); 6] = [
+        ("&#32;", " "),
+        ("&#9;", " "),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&amp;", "&"),
+    ];
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    let at = |i: usize, s: &str| -> bool {
+        let n = s.chars().count();
+        i + n <= chars.len() && chars[i..i + n].iter().copied().eq(s.chars())
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\\' && i + 1 < chars.len() && chars[i + 1].is_ascii_punctuation() {
+            out.push(chars[i + 1]);
+            i += 2;
+        } else if at(i, "||") {
+            // Find the closing "||" (skipping escaped characters).
+            let mut j = i + 2;
+            let mut close = None;
+            while j + 1 < chars.len() {
+                if chars[j] == '\\' {
+                    j += 2;
+                    continue;
+                }
+                if chars[j] == '|' && chars[j + 1] == '|' && j > i + 2 {
+                    close = Some(j);
+                    break;
+                }
+                j += 1;
+            }
+            match close {
+                Some(j) => {
+                    out.push_str("•••");
+                    i = j + 2;
+                }
+                None => {
+                    out.push_str("||");
+                    i += 2;
+                }
+            }
+        } else if at(i, "**") || at(i, "~~") || at(i, "==") {
+            i += 2;
+        } else if c == '`' {
+            i += 1;
+        } else if c == '&' {
+            match ENTITIES.iter().find(|(e, _)| at(i, e)) {
+                Some((e, v)) => {
+                    out.push_str(v);
+                    i += e.chars().count();
+                }
+                None => {
+                    out.push(c);
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
     }
     out
 }
@@ -345,6 +419,23 @@ mod tests {
         assert_eq!(derive_title("\r\n\r\nCRLF\r\nx"), "CRLF");
         assert_eq!(derive_title("> citação"), "citação");
         assert_eq!(derive_title("- [x] feito"), "feito");
+        // M1: Markdown out of titles; spoilers never shown (same list in title.test.ts).
+        assert_eq!(
+            derive_title("Senha ||abc-123|| do painel"),
+            "Senha ••• do painel"
+        );
+        assert_eq!(derive_title("preço 5\\*3 e a\\_b"), "preço 5*3 e a_b");
+        assert_eq!(
+            derive_title("**Pausa** do ==agente== `x` ~~y~~"),
+            "Pausa do agente x y"
+        );
+        assert_eq!(
+            derive_title("&#32;   recuado &lt;tag&gt; &amp;"),
+            "recuado <tag> &"
+        );
+        assert_eq!(derive_title("\\|\\|não é spoiler"), "||não é spoiler");
+        assert_eq!(derive_title("||só abre"), "||só abre");
+        assert_eq!(derive_title("||segredo||"), "•••");
         let long = "a".repeat(300);
         assert_eq!(derive_title(&long).chars().count(), TITLE_MAX_CHARS + 1);
     }

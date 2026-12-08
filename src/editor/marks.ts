@@ -15,8 +15,12 @@ export const NoteLink = Link.extend({
     // Bare URL only when its text needs no escaping: the text part IS escaped by the
     // serializer ("a_b" -> "a\_b"), which would corrupt a bare URL. In brackets the
     // href stays intact.
-    if (!title && ctx?.meta?.markText === href && !/[_*&<>\\[\]`~|=]/.test(href)) return inner;
-    return title ? `[${inner}](${href} "${title}")` : `[${inner}](${href})`;
+    if (!title && ctx?.meta?.markText === href && !/[_*&<>\\[\]`~|=()\s]/.test(href)) return inner;
+    // Spaces and parentheses would end the (...) early: CommonMark's <...> form keeps
+    // the address byte for byte (review L4). "<", ">" and line breaks are encoded.
+    const needsAngle = /[\s()]/.test(href);
+    const safe = needsAngle ? `<${href.replace(/</g, "%3C").replace(/>/g, "%3E").replace(/\n/g, "%0A")}>` : href;
+    return title ? `[${inner}](${safe} "${title.replace(/"/g, '\\"')}")` : `[${inner}](${safe})`;
   },
 }).configure({
   openOnClick: false, // Ctrl+click opens (see NoteEditor), plain click edits
@@ -69,7 +73,9 @@ export const Spoiler = Mark.create({
     level: "inline",
     start: (src: string) => src.indexOf("||"),
     tokenize(src, _tokens, lexer) {
-      const m = /^\|\|(?!\s)([^|]*[^|\s])\|\|/.exec(src);
+      // Inside: anything but a line break or "||"; single "|" and escaped "\|" are fine
+      // (a password like "abc|123" kept its spoiler only after the M1 review, M2).
+      const m = /^\|\|(?!\s)((?:\\.|[^|\n\\]|\|(?!\|))*?(?:\\.|[^\s|\\]))\|\|/.exec(src);
       if (!m) return undefined;
       return { type: "spoiler", raw: m[0], text: m[1], tokens: lexer.inlineTokens(m[1]) };
     },

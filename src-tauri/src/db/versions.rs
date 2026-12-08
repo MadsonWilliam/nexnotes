@@ -21,6 +21,13 @@ pub struct Version {
 /// holds exactly that text (idempotent: retries never pile up copies).
 /// Returns true when a new version was written.
 pub fn snapshot(db: &Db, id: &str, body: &str, reason: &str) -> Result<bool, DbError> {
+    // Same limit as a note (review L7).
+    if body.len() > super::notes::MAX_BODY_BYTES {
+        return Err(DbError::TooLarge {
+            bytes: body.len(),
+            max: super::notes::MAX_BODY_BYTES,
+        });
+    }
     let mut conn = db.conn();
     let tx = conn.transaction()?;
     let exists: Option<i64> = tx

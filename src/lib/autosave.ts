@@ -47,8 +47,8 @@ export class AutoSaver {
   private retryIndex = 0;
   private failing = false;
   private draftOk = true;
-  /** Stored text to keep as a version before this note is first overwritten (M1). */
-  private keepOriginal: string | null = null;
+  /** Texts to keep as versions before this note is first overwritten (M1), in order. */
+  private keepOriginal: string[] = [];
   private chain: Promise<void> = Promise.resolve();
   private readonly delayMs: number;
   private readonly now: () => number;
@@ -80,7 +80,7 @@ export class AutoSaver {
     this.inflight = null;
     this.failing = false;
     this.retryIndex = 0;
-    this.keepOriginal = null;
+    this.keepOriginal = [];
     this.emit({ kind: "idle" });
   }
 
@@ -90,7 +90,9 @@ export class AutoSaver {
    * first save overwrites it. Nothing is written until the user edits.
    */
   preserveOriginal(storedBody: string): void {
-    if (this.id !== null || this.detachedId !== null) this.keepOriginal = storedBody;
+    if (this.id === null && this.detachedId === null) return;
+    // A queue: the stored body AND a recovered draft may both need keeping (review L1).
+    if (!this.keepOriginal.includes(storedBody)) this.keepOriginal.push(storedBody);
   }
 
   change(text: string): void {
@@ -159,10 +161,10 @@ export class AutoSaver {
         this.rev = n.rev;
         this.opts.onNoteCreated?.(n);
       } else {
-        if (this.keepOriginal !== null) {
-          // Must succeed before the overwrite; a failure goes to the retry path.
-          await this.api.snapshot(this.id, this.keepOriginal);
-          this.keepOriginal = null;
+        // Each must succeed before the overwrite; a failure goes to the retry path.
+        while (this.keepOriginal.length > 0) {
+          await this.api.snapshot(this.id, this.keepOriginal[0]);
+          this.keepOriginal.shift();
         }
         const s = await this.api.save(this.id, text, this.rev);
         this.rev = s.rev;
@@ -187,7 +189,7 @@ export class AutoSaver {
         // Never overwrite what is stored: our text becomes a new note.
         this.id = null;
         this.detachedId = null;
-        this.keepOriginal = null; // the stored note is not touched, nothing to keep
+        this.keepOriginal = []; // the stored note is not touched, nothing to keep
         this.rev = 0;
         this.lastSaved = "";
         this.opts.onDiverted?.(errorMessage(e));

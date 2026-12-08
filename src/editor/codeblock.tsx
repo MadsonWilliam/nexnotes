@@ -82,7 +82,22 @@ function CodeBlockView({ node, updateAttributes, editor }: ReactNodeViewProps) {
   );
 }
 
+/**
+ * Fence longer than any backtick run inside the code (CommonMark rule). The stock
+ * renderer always used ``` and code containing ``` broke a little more on every
+ * save (M1 review, H2).
+ */
+export function fenceFor(code: string): string {
+  const longest = Math.max(0, ...Array.from(code.matchAll(/`+/g), (m) => m[0].length));
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
 export const CodeBlock = CodeBlockLowlight.extend({
+  renderMarkdown(node) {
+    const code = (node.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
+    const fence = fenceFor(code);
+    return `${fence}${node.attrs?.language ?? ""}\n${code}\n${fence}`;
+  },
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockView);
   },

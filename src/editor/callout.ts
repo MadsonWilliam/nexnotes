@@ -19,7 +19,13 @@ declare module "@tiptap/core" {
   }
 }
 
-const HEADER = /^> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i;
+/** Any other value (pasted HTML, bad data) becomes NOTE: never "[!BOGUS]" (review L3). */
+export function toKind(v: unknown): CalloutKind {
+  const k = String(v ?? "").toUpperCase();
+  return (CALLOUT_KINDS as readonly string[]).includes(k) ? (k as CalloutKind) : "NOTE";
+}
+
+const HEADER =/^> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i;
 
 /**
  * Callout box in GitHub syntax (D-009): `> [!NOTE]` followed by `> ` lines.
@@ -35,7 +41,7 @@ export const Callout = Node.create({
     return {
       kind: {
         default: "NOTE" as CalloutKind,
-        parseHTML: (el) => (el.getAttribute("data-callout") ?? "NOTE").toUpperCase(),
+        parseHTML: (el) => toKind(el.getAttribute("data-callout")),
         renderHTML: (attrs) => ({ "data-callout": attrs.kind }),
       },
     };
@@ -66,9 +72,12 @@ export const Callout = Node.create({
   markdownTokenizer: {
     name: "callout",
     level: "block",
+    // Only within the current paragraph: marked calls this for every block, so a
+    // search over the whole rest of the document made parsing quadratic (M1 perf).
     start: (src: string) => {
-      const i = src.search(/^> ?\[!/m);
-      return i < 0 ? -1 : i;
+      const end = src.indexOf("\n\n");
+      const scope = end < 0 ? src.slice(0, 4096) : src.slice(0, end);
+      return scope.search(/^> ?\[!/m);
     },
     tokenize(src, _tokens, lexer) {
       const head = HEADER.exec(src);
@@ -95,12 +104,28 @@ export const Callout = Node.create({
   },
 
   parseMarkdown(token, h) {
-    const children = h.parseChildren(token.tokens || []);
-    return h.createNode("callout", { kind: token.kind }, children.length ? children : [h.createNode("paragraph")]);
+    const parsed = h.parseChildren(token.tokens || []);
+    // Inside a tight list, marked hands inline tokens: group them into paragraphs,
+    // or the document is invalid and edits inside it throw (review M1).
+    const blocks: typeof parsed = [];
+    let inline: typeof parsed = [];
+    const flush = () => {
+      if (inline.length) blocks.push(h.createNode("paragraph", {}, inline));
+      inline = [];
+    };
+    for (const child of parsed) {
+      if (child.type === "text" || child.type === "hardBreak") inline.push(child);
+      else {
+        flush();
+        blocks.push(child);
+      }
+    }
+    flush();
+    return h.createNode("callout", { kind: toKind(token.kind) }, blocks.length ? blocks : [h.createNode("paragraph")]);
   },
 
   renderMarkdown(node, h) {
-    const kind = node.attrs?.kind ?? "NOTE";
+    const kind = toKind(node.attrs?.kind);
     const inner = h.renderChildren(node.content ?? [], "\n\n").replace(/\n+$/, "");
     const body = inner
       .split("\n")

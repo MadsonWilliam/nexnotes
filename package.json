@@ -1,7 +1,7 @@
 {
   "name": "nexnotes",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "packageManager": "pnpm@12.9.1",
   "scripts": {
@@ -26,8 +26,10 @@
     "@tauri-apps/plugin-opener": "2.7.3",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-code-block-lowlight": "3.35.2",
+    "@tiptap/extension-heading": "3.35.2",
     "@tiptap/extension-highlight": "3.35.2",
     "@tiptap/extension-link": "3.35.2",
+    "@tiptap/extension-paragraph": "3.35.2",
     "@tiptap/extension-task-item": "3.35.2",
     "@tiptap/extension-task-list": "3.35.2",
     "@tiptap/extensions": "3.35.2",

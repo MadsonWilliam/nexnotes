@@ -16,8 +16,14 @@ type Props = {
   markdown: string;
   editable: boolean;
   onChange: (markdown: string) => void;
-  /** After loading: does the stored text survive the editor unchanged? */
-  onLoaded?: (identical: boolean) => void;
+  /**
+   * After loading: does the stored text survive the editor unchanged?
+   * `raw`: the Markdown could not be shown as a valid document and was opened as
+   * plain text in a code block (nothing is lost; the original is kept on edit).
+   */
+  onLoaded?: (identical: boolean, raw: boolean) => void;
+  /** Converting to Markdown failed: nothing was handed to the saver. */
+  onSerializeError?: (message: string) => void;
   onStats?: (s: EditorStats) => void;
   onOpenLink?: (href: string) => void;
   onEditor?: (e: Editor | null) => void;
@@ -65,11 +71,31 @@ export function textStats(text: string): EditorStats {
   return { chars: text.length - surrogates, words };
 }
 
-export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, onStats, onOpenLink, onEditor }: Props) {
+/**
+ * Loads Markdown into the editor. If the result is not a valid document (a
+ * parser edge case), opens the raw text in a code block instead: the note is
+ * shown exactly as stored and nothing can be lost (review M1).
+ */
+export function loadMarkdown(editor: Editor, markdown: string): { raw: boolean } {
+  try {
+    editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
+    editor.state.doc.check();
+    return { raw: false };
+  } catch {
+    const content = markdown ? [{ type: "text", text: markdown }] : undefined;
+    editor.commands.setContent(
+      { type: "doc", content: [{ type: "codeBlock", attrs: { language: null }, content }] },
+      { emitUpdate: false },
+    );
+    return { raw: true };
+  }
+}
+
+export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, onSerializeError, onStats, onOpenLink, onEditor }: Props) {
   // Callbacks change every render; the editor is created once.
-  const cb = useRef({ onChange, onLoaded, onStats, onOpenLink });
+  const cb = useRef({ onChange, onLoaded, onSerializeError, onStats, onOpenLink });
   useLayoutEffect(() => {
-    cb.current = { onChange, onLoaded, onStats, onOpenLink };
+    cb.current = { onChange, onLoaded, onSerializeError, onStats, onOpenLink };
   });
   /** The stored text of the loaded note: keeps its line ending on save. */
   const original = useRef<string | null>(null);
@@ -107,7 +133,15 @@ export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, on
       },
     },
     onUpdate: ({ editor: e }) => {
-      cb.current.onChange(getMarkdown(e, original.current));
+      let md: string;
+      try {
+        md = getMarkdown(e, original.current);
+      } catch (err) {
+        // Never silent: the screen shows it and the last good text stays saved.
+        cb.current.onSerializeError?.(err instanceof Error ? err.message : String(err));
+        return;
+      }
+      cb.current.onChange(md);
       cb.current.onStats?.(textStats(e.getText({ blockSeparator: "\n" })));
     },
   });
@@ -116,8 +150,8 @@ export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, on
   useEffect(() => {
     if (!editor) return;
     original.current = markdown;
-    editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
-    cb.current.onLoaded?.(roundTripsIdentically(editor, markdown));
+    const { raw } = loadMarkdown(editor, markdown);
+    cb.current.onLoaded?.(raw ? false : roundTripsIdentically(editor, markdown), raw);
     cb.current.onStats?.(textStats(editor.getText({ blockSeparator: "\n" })));
     // Only a different note reloads; `markdown` changes on every keystroke otherwise.
     // eslint-disable-next-line react-hooks/exhaustive-deps

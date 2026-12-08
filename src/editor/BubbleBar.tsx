@@ -33,7 +33,9 @@ export function BubbleBar({ editor }: { editor: Editor }) {
 
   const applyLink = (ev: FormEvent) => {
     ev.preventDefault();
-    const href = url.trim();
+    let href = url.trim();
+    // "www.x.com" or "x.com/abc": assume https (review L9); mailto/http(s) stay as typed.
+    if (href && href !== "https://" && !/^[a-z][a-z0-9+.-]*:/i.test(href)) href = `https://${href}`;
     const chain = editor.chain().focus().extendMarkRange("link");
     if (!href || href === "https://") chain.unsetLink().run();
     else chain.setLink({ href }).run();

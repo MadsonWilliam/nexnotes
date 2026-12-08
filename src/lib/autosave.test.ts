@@ -390,6 +390,19 @@ describe("AutoSaver", () => {
     expect(f.db.get("a")?.body).toBe("novo");
   });
 
+  it("several texts to keep are all kept, in order, before the overwrite (review L1)", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "guardado", rev: 1 });
+    const s = new AutoSaver(f.api, { drafts: memDrafts() });
+    s.load(note("a", "guardado"));
+    s.preserveOriginal("guardado");
+    s.preserveOriginal("rascunho recuperado");
+    s.preserveOriginal("guardado"); // duplicates are ignored
+    s.change("novo");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(f.calls).toEqual(["snapshot:a:guardado", "snapshot:a:rascunho recuperado", "save:a:novo:1"]);
+  });
+
   it("only loading a note never writes anything", async () => {
     const f = fakeApi();
     f.db.set("a", { body: "x", rev: 1 });

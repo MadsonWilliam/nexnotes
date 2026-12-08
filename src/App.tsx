@@ -103,7 +103,9 @@ export default function App({ api = notesApi, drafts: draftsProp, appearanceApi 
       if (!alive) return;
       saver.load(s.note, s.detachedNoteId);
       setText(s.text);
-      setLoaded({ key: s.note?.id ?? s.detachedNoteId ?? "nova", markdown: s.text, storedBody: s.recovered ? null : (s.note?.body ?? null) });
+      // storedBody = what will be stored when the editor first saves: the note's body,
+      // or the recovered draft (saved right below). Both get kept if the editor rewrites them.
+      setLoaded({ key: s.note?.id ?? s.detachedNoteId ?? "nova", markdown: s.text, storedBody: s.recovered ? s.text : (s.note?.body ?? null) });
       setNotices((n) => [...n, ...s.notices]);
       if (s.recovered) {
         // The recovered text replaces what is stored: keep the stored text first.
@@ -259,10 +261,20 @@ export default function App({ api = notesApi, drafts: draftsProp, appearanceApi 
           markdown={loaded.markdown}
           editable={ready}
           onChange={onChange}
-          onLoaded={(identical) => {
-            // M1 safety net: the editor would rewrite this stored text: keep it first.
-            if (!identical && loaded.storedBody !== null) saver.preserveOriginal(loaded.storedBody);
+          onLoaded={(identical, raw) => {
+            if (identical || loaded.storedBody === null) return;
+            // M1 safety net: the editor would rewrite this stored text: keep it first, and say so.
+            saver.preserveOriginal(loaded.storedBody);
+            setNotices((n) => [
+              ...n,
+              raw
+                ? "Esta nota tem uma formatação que o editor não conseguiu montar: ela foi aberta como texto puro, sem perder nada."
+                : "Esta nota tem partes que o editor mostra de outro jeito (por exemplo tabelas, imagens ou HTML). O texto original fica guardado antes da primeira alteração.",
+            ]);
           }}
+          onSerializeError={(message) =>
+            setNotices((n) => (n.some((x) => x.startsWith("Não foi possível converter")) ? n : [...n, `Não foi possível converter a nota para salvar (${message}). O último texto salvo continua guardado.`]))
+          }
           onStats={setStats}
           onOpenLink={(href) => void openUrl(href).catch(() => setNotices((n) => [...n, `Não foi possível abrir ${href}.`]))}
           onEditor={onEditor}

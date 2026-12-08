@@ -113,7 +113,8 @@ pub fn run() {
                 window::show(app);
             }
         }))
-        // Ctrl+click on a link opens the browser (scope: https and mailto only, capabilities).
+        // Ctrl+click on a link opens the browser (scope in capabilities: http, https, mailto;
+        // http is allowed for intranet links, D-046).
         .plugin(tauri_plugin_opener::init())
         .manage(commands::QuitGate::default())
         .invoke_handler(tauri::generate_handler![
