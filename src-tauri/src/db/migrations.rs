@@ -1,0 +1,168 @@
+//! Versioned schema migrations (PRAGMA user_version).
+//!
+//! Rules (PLAYBOOK §5): migrations only ADD (expand -> migrate -> contract),
+//! each runs in one transaction, and an existing database is copied to
+//! `backups/` before any migration touches it.
+
+use std::path::Path;
+
+use rusqlite::Connection;
+
+use super::{DbError, now_ms};
+
+/// Index = version - 1. Never edit a shipped migration: add a new one.
+const MIGRATIONS: &[&str] = &[
+    // v1 (E02): notes, full-text index, app state.
+    r#"
+    CREATE TABLE notes (
+        -- Explicit INTEGER PRIMARY KEY = stable rowid. Without it VACUUM may
+        -- renumber rowids and silently break the external-content FTS index.
+        seq            INTEGER PRIMARY KEY,
+        id             TEXT    NOT NULL UNIQUE,
+        title          TEXT    NOT NULL,
+        body           TEXT    NOT NULL,
+        pinned         INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+        rev            INTEGER NOT NULL DEFAULT 1,
+        char_count     INTEGER NOT NULL DEFAULT 0,
+        -- Computed in Rust (is_blank): SQLite's trim() only strips spaces.
+        is_blank       INTEGER NOT NULL DEFAULT 0 CHECK (is_blank IN (0, 1)),
+        created_at     INTEGER NOT NULL,
+        updated_at     INTEGER NOT NULL,
+        last_opened_at INTEGER NOT NULL,
+        deleted_at     INTEGER
+    ) STRICT;
+
+    CREATE INDEX notes_live_recent ON notes (deleted_at, is_blank, pinned DESC, updated_at DESC);
+
+    CREATE VIRTUAL TABLE notes_fts USING fts5(
+        title, body,
+        content = 'notes', content_rowid = 'seq',
+        tokenize = 'unicode61 remove_diacritics 2'
+    );
+
+    CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
+        INSERT INTO notes_fts (rowid, title, body) VALUES (new.seq, new.title, new.body);
+    END;
+    CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes BEGIN
+        INSERT INTO notes_fts (notes_fts, rowid, title, body) VALUES ('delete', old.seq, old.title, old.body);
+    END;
+    CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, body ON notes BEGIN
+        INSERT INTO notes_fts (notes_fts, rowid, title, body) VALUES ('delete', old.seq, old.title, old.body);
+        INSERT INTO notes_fts (rowid, title, body) VALUES (new.seq, new.title, new.body);
+    END;
+
+    CREATE TABLE app_state (
+        key   TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+    ) STRICT;
+    "#,
+];
+
+pub const LATEST: i64 = MIGRATIONS.len() as i64;
+
+pub fn current_version(conn: &Connection) -> Result<i64, DbError> {
+    Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+/// Brings the schema to LATEST. Returns the path of the pre-migration copy, if one was made.
+pub fn migrate(
+    conn: &mut Connection,
+    data_dir: &Path,
+) -> Result<Option<std::path::PathBuf>, DbError> {
+    migrate_with(conn, data_dir, MIGRATIONS)
+}
+
+pub(crate) fn migrate_with(
+    conn: &mut Connection,
+    data_dir: &Path,
+    migrations: &[&str],
+) -> Result<Option<std::path::PathBuf>, DbError> {
+    let latest = migrations.len() as i64;
+    let current = current_version(conn)?;
+    if current > latest {
+        return Err(DbError::NewerSchema {
+            found: current,
+            supported: latest,
+        });
+    }
+    if current == latest {
+        return Ok(None);
+    }
+
+    // A database that already holds data (v>=1) is copied before it changes.
+    let backup = if current >= 1 {
+        let dir = data_dir.join("backups");
+        std::fs::create_dir_all(&dir).map_err(|e| DbError::Io(e.to_string()))?;
+        let file = dir.join(format!("pre-migracao-v{current}-{}.db", now_ms()));
+        conn.execute("VACUUM INTO ?1", [file.to_string_lossy().as_ref()])?;
+        Some(file)
+    } else {
+        None
+    };
+
+    for (i, sql) in migrations.iter().enumerate().skip(current as usize) {
+        let version = i as i64 + 1;
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        // user_version lives in the db header and is written by this transaction.
+        tx.pragma_update(None, "user_version", version)?;
+        tx.commit()?;
+    }
+    Ok(backup)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{Db, notes};
+
+    #[test]
+    fn existing_data_is_copied_before_a_new_migration() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        notes::create(&db, "antes da v2").unwrap();
+        let mut c = db.conn();
+
+        let v2 = [MIGRATIONS[0], "CREATE TABLE extra (x TEXT) STRICT;"];
+        let copy = migrate_with(&mut c, dir.path(), &v2)
+            .unwrap()
+            .expect("copy made");
+        assert_eq!(current_version(&c).unwrap(), 2);
+
+        let old = Connection::open(&copy).unwrap();
+        let v: i64 = old
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        let body: String = old
+            .query_row("SELECT body FROM notes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!((v, body.as_str()), (1, "antes da v2"));
+    }
+
+    #[test]
+    fn failing_migration_rolls_back_and_keeps_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        notes::create(&db, "não pode sumir").unwrap();
+        let mut c = db.conn();
+
+        let broken = [
+            MIGRATIONS[0],
+            "CREATE TABLE ok_part (x TEXT); THIS IS NOT SQL;",
+        ];
+        assert!(migrate_with(&mut c, dir.path(), &broken).is_err());
+        assert_eq!(current_version(&c).unwrap(), 1, "version unchanged");
+        let partial: i64 = c
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'ok_part'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(partial, 0, "half-applied migration rolled back");
+        let body: String = c
+            .query_row("SELECT body FROM notes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(body, "não pode sumir");
+    }
+}

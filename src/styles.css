@@ -92,6 +92,25 @@ body,
   line-height: 1.45;
 }
 
+.notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.notice-close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.save-error {
+  color: #e8a33c;
+}
+
 .editor {
   flex: 1;
   resize: none;

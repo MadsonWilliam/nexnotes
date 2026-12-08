@@ -5,8 +5,8 @@ Cada entrega só começa com a anterior fechada. Cada uma mede o orçamento de d
 
 | Código | Entrega | Risco | Depende de | Status |
 |---|---|---|---|---|
-| **E01** | Fundação: repositório, Tauri 2 + React, janela flutuante, Alt + /, bandeja, instalador, primeira medição de desempenho | Média | — | Concluída localmente (falta GitHub: conta do repositório) |
-| **E02** | Dados: SQLite (WAL + FTS5), migrations, salvar automático, abrir na última nota, testes de perda de dados | **Crítica** | E01 | Planejada |
+| **E01** | Fundação: repositório, Tauri 2 + React, janela flutuante, Alt + /, bandeja, instalador, primeira medição de desempenho | Média | — | Concluída, PR #2 com CI verde aguardando merge |
+| **E02** | Dados: SQLite (WAL + FTS5), migrations, salvar automático, abrir na última nota, testes de perda de dados | **Crítica** | E01 | Concluída, aguardando ok do dono para o merge |
 | **E03** | Design system: tokens Nexium, escuro/claro/sistema, transparência, componentes base, vitrine | Média | E01 | Planejada |
 | **M1** | Editor: primeira linha título, atalhos Markdown, menu `/`, código com cores e copiar, spoiler, marca-texto, tarefas, avisos, barra de formatação, colar limpo | Alta | E02, E03 | Planejada |
 | **M2** | Organização: Ctrl + K, Ctrl + P com busca no texto todo, fixar, tags, voltar/avançar, duplicar, Lixeira, histórico de versões | Alta | M1 | Planejada |
