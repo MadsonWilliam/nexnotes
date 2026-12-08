@@ -125,6 +125,15 @@ impl Db {
         let mut conn = match open_checked(&path) {
             Ok(c) => c,
             Err(OpenFailure::Corrupt) => {
+                // A newer app's schema can look "malformed" to this SQLite: refuse, never quarantine.
+                if let Some(v) = header_user_version(&path)
+                    && v > migrations::LATEST
+                {
+                    return Err(DbError::NewerSchema {
+                        found: v,
+                        supported: migrations::LATEST,
+                    });
+                }
                 report.quarantined = Some(quarantine(&path)?);
                 open_checked(&path).map_err(OpenFailure::into_db_error)?
             }
@@ -195,18 +204,51 @@ fn open_checked(path: &Path) -> Result<Connection, OpenFailure> {
     }
 }
 
-/// Renames the db and its WAL/SHM companions to `nexnotes.corrompido-<ms>.db*`.
-/// The WAL may hold committed data, so it travels with the main file.
+/// `user_version` straight from the SQLite file header (offset 60, big-endian),
+/// readable even when the schema itself cannot be parsed.
+fn header_user_version(path: &Path) -> Option<i64> {
+    use std::io::Read;
+    let mut head = [0u8; 64];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if &head[..16] != b"SQLite format 3\0" {
+        return None;
+    }
+    Some(u32::from_be_bytes([head[60], head[61], head[62], head[63]]) as i64)
+}
+
+/// Moves the db and its WAL/SHM companions to `nexnotes.corrompido-<ms>.db*`.
+/// The WAL may hold committed data, so it must travel with the main file: the
+/// companions move FIRST (a fresh db must never meet an old WAL), and every
+/// rename is undone if a later one fails.
 fn quarantine(path: &Path) -> Result<PathBuf, DbError> {
-    let stamp = now_ms();
-    let target = path.with_file_name(format!("nexnotes.corrompido-{stamp}.db"));
-    std::fs::rename(path, &target).map_err(|e| DbError::Io(e.to_string()))?;
-    for suffix in ["-wal", "-shm"] {
-        let side = PathBuf::from(format!("{}{suffix}", path.display()));
-        if side.exists() {
-            let side_target = PathBuf::from(format!("{}{suffix}", target.display()));
-            std::fs::rename(&side, side_target).map_err(|e| DbError::Io(e.to_string()))?;
+    quarantine_with(path, |from, to| std::fs::rename(from, to))
+}
+
+fn quarantine_with<F>(path: &Path, rename: F) -> Result<PathBuf, DbError>
+where
+    F: Fn(&Path, &Path) -> std::io::Result<()>,
+{
+    let target = path.with_file_name(format!("nexnotes.corrompido-{}.db", now_ms()));
+    let side = |base: &Path, suffix: &str| PathBuf::from(format!("{}{suffix}", base.display()));
+
+    let mut moves: Vec<(PathBuf, PathBuf)> = ["-wal", "-shm"]
+        .iter()
+        .map(|s| (side(path, s), side(&target, s)))
+        .filter(|(from, _)| from.exists())
+        .collect();
+    moves.push((path.to_path_buf(), target.clone()));
+
+    let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
+    for m in &moves {
+        if let Err(e) = rename(&m.0, &m.1) {
+            for (from, to) in done.iter().rev() {
+                let _ = std::fs::rename(to, from);
+            }
+            return Err(DbError::Io(format!(
+                "não foi possível separar o arquivo danificado: {e}"
+            )));
         }
+        done.push(m);
     }
     Ok(target)
 }
@@ -226,6 +268,73 @@ pub(crate) mod test_util {
 mod tests {
     use super::test_util::fresh;
     use super::*;
+
+    #[test]
+    fn quarantine_moves_wal_and_shm_with_the_main_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join(DB_FILE);
+        std::fs::write(&db, b"main").unwrap();
+        std::fs::write(dir.path().join("nexnotes.db-wal"), b"wal frames").unwrap();
+        std::fs::write(dir.path().join("nexnotes.db-shm"), b"shm").unwrap();
+        let target = quarantine(&db).unwrap();
+        assert!(!db.exists());
+        assert!(
+            !dir.path().join("nexnotes.db-wal").exists(),
+            "no orphan WAL next to a new db"
+        );
+        assert_eq!(
+            std::fs::read(format!("{}-wal", target.display())).unwrap(),
+            b"wal frames"
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"main");
+    }
+
+    #[test]
+    fn failed_quarantine_puts_everything_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join(DB_FILE);
+        std::fs::write(&db, b"main").unwrap();
+        std::fs::write(dir.path().join("nexnotes.db-wal"), b"wal").unwrap();
+        // The WAL moves, then the main file "is held by an antivirus".
+        let r = quarantine_with(&db, |from, to| {
+            if from == db {
+                Err(std::io::Error::other("arquivo em uso"))
+            } else {
+                std::fs::rename(from, to)
+            }
+        });
+        assert!(r.is_err());
+        assert_eq!(std::fs::read(&db).unwrap(), b"main");
+        assert_eq!(
+            std::fs::read(dir.path().join("nexnotes.db-wal")).unwrap(),
+            b"wal",
+            "WAL restored"
+        );
+    }
+
+    #[test]
+    fn unreadable_file_from_a_newer_version_is_refused_not_quarantined() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut bytes = vec![0u8; 4096];
+        bytes[..16].copy_from_slice(b"SQLite format 3\0");
+        bytes[60..64].copy_from_slice(&((migrations::LATEST + 3) as u32).to_be_bytes());
+        // Rest of the header is nonsense: this SQLite will call it corrupt.
+        for b in &mut bytes[16..60] {
+            *b = 0xFF;
+        }
+        std::fs::write(dir.path().join(DB_FILE), &bytes).unwrap();
+        let r = Db::open(dir.path());
+        assert!(
+            matches!(r, Err(DbError::NewerSchema { .. })),
+            "got {:?}",
+            r.err()
+        );
+        assert_eq!(
+            std::fs::read(dir.path().join(DB_FILE)).unwrap(),
+            bytes,
+            "left alone"
+        );
+    }
 
     #[test]
     fn creates_schema_from_scratch_with_safe_pragmas() {

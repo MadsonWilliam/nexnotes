@@ -33,6 +33,7 @@ function memDrafts(initial: Draft | null = null): DraftStore & { value: Draft | 
     read: () => s.value,
     write: (d: Draft) => {
       s.value = d;
+      return true;
     },
     clear: () => {
       s.value = null;
@@ -43,27 +44,44 @@ function memDrafts(initial: Draft | null = null): DraftStore & { value: Draft | 
 
 const note = (id: string, body: string, rev = 1): Note => ({ id, title: body, body, pinned: false, rev, createdAt: 0, updatedAt: 0 });
 
-function fakeApi(last: Note | null = null): NotesApi & { saved: string[] } {
+/** One timeline for saves and Rust commands, to prove ORDER (save before hide/quit). */
+let timeline: string[] = [];
+
+/** `saveDelayMs`: saves resolve on a real timer, so a wrong order would show. */
+function fakeApi(last: Note | null = null, saveDelayMs = 0): NotesApi & { saved: string[] } {
   const saved: string[] = [];
+  const done = async (body: string) => {
+    if (saveDelayMs) await new Promise((r) => setTimeout(r, saveDelayMs));
+    saved.push(body);
+    timeline.push(`saved:${body}`);
+  };
   return {
     saved,
     bootstrap: vi.fn(async (): Promise<Bootstrap> => ({ note: last, quarantined: null, preMigrationBackup: null, dataFile: "x" })),
     open: vi.fn(),
     create: vi.fn(async (body: string) => {
-      saved.push(body);
+      await done(body);
       return note("novo", body);
     }),
     save: vi.fn(async (_id: string, body: string, rev: number) => {
-      saved.push(body);
+      await done(body);
       return { rev: rev + 1, title: body, updatedAt: 0 };
     }),
   };
+}
+
+function recordInvoke(extra?: (cmd: string) => unknown) {
+  invoke.mockImplementation((cmd: string) => {
+    timeline.push(`invoke:${cmd}`);
+    return Promise.resolve(extra?.(cmd));
+  });
 }
 
 afterEach(() => {
   cleanup();
   invoke.mockReset();
   invoke.mockResolvedValue(undefined);
+  timeline = [];
   vi.useRealTimers();
 });
 
@@ -126,24 +144,47 @@ describe("App", () => {
     await waitFor(() => expect(api.saved).toEqual(["x editado"]));
   });
 
-  it("Esc saves first, then asks Rust to hide the window", async () => {
-    const api = fakeApi(note("a", "x"));
+  it("Esc: the save finishes BEFORE the window is hidden", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "x"), 50);
     render(<App api={api} drafts={memDrafts()} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "antes de esconder" } });
     fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("hide_window"));
-    expect(api.saved).toEqual(["antes de esconder"]);
+    await waitFor(() => expect(timeline).toContain("invoke:hide_window"));
+    const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
+    expect(tl).toEqual(["saved:antes de esconder", "invoke:hide_window"]);
   });
 
-  it("quit from the tray: saves, then confirms with flush_done", async () => {
-    const api = fakeApi(note("a", "x"));
-    render(<App api={api} drafts={memDrafts()} />);
+  it("quit from the tray: draft first, save, THEN flush_done", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "x"), 50);
+    const drafts = memDrafts();
+    render(<App api={api} drafts={drafts} />);
     const area = await screen.findByDisplayValue("x");
     fireEvent.change(area, { target: { value: "antes de sair" } });
     await act(async () => flushHandler?.());
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("flush_done"));
-    expect(api.saved).toEqual(["antes de sair"]);
+    // Synchronously protected, before the slow save even started.
+    expect(drafts.value?.body).toBe("antes de sair");
+    await waitFor(() => expect(timeline).toContain("invoke:flush_done"));
+    const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
+    expect(tl).toEqual(["saved:antes de sair", "invoke:flush_done"]);
+    expect(drafts.value).toBeNull();
+  });
+
+  // Review E02: a late hide (after a slow save) must not hide a window the user reopened.
+  it("a hide still waiting for a save is cancelled if the window is shown again", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "x"), 80);
+    render(<App api={api} drafts={memDrafts()} />);
+    const area = await screen.findByDisplayValue("x");
+    fireEvent.change(area, { target: { value: "lento" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    // User hits Alt+/ twice meanwhile: window hidden by Rust, then shown and focused again.
+    await act(async () => focusHandler?.({ payload: true }));
+    await waitFor(() => expect(api.saved).toEqual(["lento"]));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(timeline).not.toContain("invoke:hide_window");
   });
 
   it("re-applies an emergency draft on open and saves it", async () => {
@@ -186,9 +227,16 @@ describe("App", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("close button saves and hides instead of quitting", async () => {
-    render(<App api={fakeApi()} drafts={memDrafts()} />);
+  it("close button saves, then hides (never quits)", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "x"), 50);
+    render(<App api={api} drafts={memDrafts()} />);
+    const area = await screen.findByDisplayValue("x");
+    fireEvent.change(area, { target: { value: "pelo X" } });
     fireEvent.click(screen.getByLabelText("Esconder (Esc)"));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("hide_window"));
+    await waitFor(() => expect(timeline).toContain("invoke:hide_window"));
+    const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
+    expect(tl).toEqual(["saved:pelo X", "invoke:hide_window"]);
+    expect(timeline).not.toContain("invoke:flush_done");
   });
 });

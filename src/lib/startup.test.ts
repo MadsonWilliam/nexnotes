@@ -9,6 +9,7 @@ function drafts(initial: Draft | null): DraftStore & { value: Draft | null } {
     read: () => s.value,
     write: (d: Draft) => {
       s.value = d;
+      return true;
     },
     clear: () => {
       s.value = null;
@@ -60,7 +61,19 @@ describe("startup", () => {
       }),
     };
     const s = await startup(api, drafts({ noteId: "b", body: "órfão", at: 1 }));
-    expect(s).toMatchObject({ note: null, text: "órfão", recovered: true });
+    expect(s).toMatchObject({ note: null, detachedNoteId: null, text: "órfão", recovered: true });
+  });
+
+  // Review E02: a temporary error is not "gone": keep the link to the note.
+  it("a temporary error opening the draft's note keeps the link (no duplicate note)", async () => {
+    const api = {
+      bootstrap: vi.fn(async () => boot(n("a", "A"))),
+      open: vi.fn(async () => {
+        throw { code: "in_use", message: "ocupado" };
+      }),
+    };
+    const s = await startup(api, drafts({ noteId: "b", body: "B editado", at: 1 }));
+    expect(s).toMatchObject({ note: null, detachedNoteId: "b", text: "B editado", recovered: true });
   });
 
   it("a draft with no note (never saved) stays a new note", async () => {
@@ -87,6 +100,7 @@ describe("startup", () => {
     const s = await startup(api, drafts({ noteId: "a", body: "texto salvo localmente", at: 1 }));
     expect(s.storageOk).toBe(false);
     expect(s.text).toBe("texto salvo localmente");
+    expect(s.detachedNoteId).toBe("a"); // saved back into note "a" once storage returns
     expect(s.notices[0]).toContain("sem permissão");
     expect(api.open).not.toHaveBeenCalled();
   });

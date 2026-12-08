@@ -24,13 +24,15 @@ const MIGRATIONS: &[&str] = &[
         pinned         INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
         rev            INTEGER NOT NULL DEFAULT 1,
         char_count     INTEGER NOT NULL DEFAULT 0,
+        -- Computed in Rust (is_blank): SQLite's trim() only strips spaces.
+        is_blank       INTEGER NOT NULL DEFAULT 0 CHECK (is_blank IN (0, 1)),
         created_at     INTEGER NOT NULL,
         updated_at     INTEGER NOT NULL,
         last_opened_at INTEGER NOT NULL,
         deleted_at     INTEGER
     ) STRICT;
 
-    CREATE INDEX notes_live_recent ON notes (deleted_at, pinned DESC, updated_at DESC);
+    CREATE INDEX notes_live_recent ON notes (deleted_at, is_blank, pinned DESC, updated_at DESC);
 
     CREATE VIRTUAL TABLE notes_fts USING fts5(
         title, body,
@@ -56,7 +58,6 @@ const MIGRATIONS: &[&str] = &[
     "#,
 ];
 
-#[cfg(test)]
 pub const LATEST: i64 = MIGRATIONS.len() as i64;
 
 pub fn current_version(conn: &Connection) -> Result<i64, DbError> {

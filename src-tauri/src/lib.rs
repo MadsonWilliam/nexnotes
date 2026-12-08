@@ -127,6 +127,11 @@ pub fn run() {
             commands::flush_done,
         ])
         .setup(|app| {
+            // Reaching setup means we are the first instance: with `--quit` and no
+            // app running there is nothing to close, so leave without opening anything.
+            if wants_quit(&std::env::args().collect::<Vec<_>>()) {
+                std::process::exit(0);
+            }
             // Storage first: the screen asks for the last note as soon as it loads.
             let storage = commands::open_storage(app.handle());
             app.manage(storage);

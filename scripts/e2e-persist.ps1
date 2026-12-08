@@ -47,6 +47,9 @@ public static class E2E {
 }
 "@
 
+# Single instance: an already-open NexNotes (e.g. the installed one) would swallow our launches.
+if (Get-Process nexnotes -ErrorAction SilentlyContinue) { throw "O NexNotes já está aberto. Feche-o pela bandeja (Sair) antes do teste." }
+
 $root = Join-Path $PSScriptRoot "..\__e2e_tmp__"
 $data = Join-Path $root ("persist-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $data | Out-Null
@@ -75,7 +78,18 @@ function Show-App($app) {
   if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw "janela não recebeu o foco" }
   Start-Sleep -Milliseconds 200
 }
-function Type-Text([string]$keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
+# Types one key at a time and only while NexNotes has the focus: if the user (or
+# anything else) takes the focus, stop at once so no key lands in another program.
+class FocusLost : System.Exception { FocusLost([string]$m) : base($m) {} }
+function Type-Text($app, [string]$keys) {
+  $tokens = [regex]::Matches($keys, '\^\{[A-Z]+\}|\{[A-Z]+\}|.') | ForEach-Object { $_.Value }
+  foreach ($t in $tokens) {
+    if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw [FocusLost]::new("foco saiu do NexNotes durante a digitação") }
+    [System.Windows.Forms.SendKeys]::SendWait($t)
+    Start-Sleep -Milliseconds 15
+  }
+  if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw [FocusLost]::new("foco saiu do NexNotes durante a digitação") }
+}
 function Wait-Exit($app, [int]$ms) { if (-not $app.Proc.WaitForExit($ms)) { throw "o app não fechou em $ms ms" } }
 function Query([string]$sql) {
   # ensure_ascii: \u escapes survive any console code page; ConvertFrom-Json decodes them.
@@ -93,7 +107,7 @@ function Codes([string]$s) { ($s.ToCharArray() | ForEach-Object { '{0:x}' -f [in
 try {
   # 1. type, wait for autosave, kill
   $app = Start-App; Show-App $app
-  Type-Text "Teste e2e kill{ENTER}acentuação ok"
+  Type-Text $app "Teste e2e kill{ENTER}acentuação ok"
   Start-Sleep -Milliseconds 1200
   Stop-Process -Id $app.Proc.Id -Force; $app.Proc.WaitForExit(5000) | Out-Null
   $rows = Query "SELECT body FROM notes"
@@ -102,7 +116,7 @@ try {
 
   # 2. reopen: same note is loaded (new text joins it, no second note)
   $app = Start-App; Show-App $app
-  Type-Text "^{END}{ENTER}reaberta"
+  Type-Text $app "^{END}{ENTER}reaberta"
   Start-Sleep -Milliseconds 1200
   Stop-Process -Id $app.Proc.Id -Force; $app.Proc.WaitForExit(5000) | Out-Null
   $rows = Query "SELECT body FROM notes"
@@ -111,7 +125,7 @@ try {
 
   # 3. type and quit 50 ms later (inside the 300 ms debounce): the quit gate must save it
   $app = Start-App; Show-App $app
-  Type-Text "^{END}{ENTER}sair rapido"
+  Type-Text $app "^{END}{ENTER}sair rapido"
   Start-Sleep -Milliseconds 50
   $sw = [Diagnostics.Stopwatch]::StartNew()
   Start-Process $Exe -ArgumentList '--quit' -Wait
@@ -129,11 +143,26 @@ try {
   $moved = Get-ChildItem $data -Filter 'nexnotes.corrompido-*.db' | Select-Object -First 1
   $kept = $moved -and ([IO.File]::ReadAllBytes($moved.FullName).Length -eq 8192)
   Show-App $app
-  Type-Text "nota depois da recuperacao"
+  Type-Text $app "nota depois da recuperacao"
   Start-Sleep -Milliseconds 1200
   Start-Process $Exe -ArgumentList '--quit' -Wait; Wait-Exit $app 5000
   $rows = Query "SELECT body FROM notes"
   Check '4. Banco corrompido' ($kept -and $rows.Count -eq 1 -and $rows[0][0] -eq 'nota depois da recuperacao') "copia guardada=$kept; notas no banco novo=$($rows.Count)"
+
+  # 5. `--quit` with no NexNotes running: exits at once, opens nothing
+  $data5 = Join-Path $data 'quit-vazio'
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $env:NEXNOTES_DATA_DIR = $data5
+  $q = Start-Process $Exe -ArgumentList '--quit' -PassThru
+  Remove-Item Env:NEXNOTES_DATA_DIR
+  $script:started += $q.Id
+  $exited = $q.WaitForExit(5000)
+  $made = Test-Path (Join-Path $data5 'nexnotes.db')   # must not even open a database
+  Check '5. --quit sem app aberto' ($exited -and -not $made) "saiu=$exited em $($sw.ElapsedMilliseconds) ms; abriu banco=$made"
+}
+catch [FocusLost] {
+  # Not an app result either way: the keys stopped before reaching anything else.
+  $script:results += [pscustomobject]@{ Cenario = "cenário $($results.Count + 1)"; Resultado = 'INCONCLUSIVO'; Detalhe = "$($_.Exception.Message). Rode de novo sem mexer no PC." }
 }
 finally {
   foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
@@ -142,3 +171,4 @@ finally {
 }
 $results | Format-Table -AutoSize -Wrap
 if ($results.Resultado -contains 'FALHOU') { exit 1 }
+if ($results.Resultado -contains 'INCONCLUSIVO') { exit 2 }

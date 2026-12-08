@@ -1,19 +1,22 @@
 /**
- * Emergency draft: the last text that could NOT be saved to the database
- * (disk full, database unavailable...). Lives in the WebView's localStorage,
- * which is on disk, and is re-applied the next time the app opens.
+ * Emergency draft: a second, independent copy of text that is not yet safely in
+ * the database. Lives in the WebView's localStorage (on disk) and is re-applied
+ * the next time the app opens.
  */
 export type Draft = { noteId: string | null; body: string; at: number };
 
 export type DraftStore = {
   read(): Draft | null;
-  write(d: Draft): void;
+  /** False when the copy could not be written (storage full or blocked). */
+  write(d: Draft): boolean;
   clear(): void;
 };
 
 const KEY = "nexnotes.emergencyDraft.v1";
 
-export function localDraftStore(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined = safeLocalStorage()): DraftStore {
+export function localDraftStore(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined = safeLocalStorage(),
+): DraftStore {
   return {
     read() {
       try {
@@ -26,10 +29,12 @@ export function localDraftStore(storage: Pick<Storage, "getItem" | "setItem" | "
       }
     },
     write(d) {
+      if (!storage) return false;
       try {
-        storage?.setItem(KEY, JSON.stringify(d));
+        storage.setItem(KEY, JSON.stringify(d));
+        return true;
       } catch {
-        /* storage full or blocked: nothing more we can do here */
+        return false; // e.g. quota (~5M characters in WebView2)
       }
     },
     clear() {

@@ -3,12 +3,19 @@ import { AutoSaver, type SaveStatus } from "./autosave";
 import type { Draft, DraftStore } from "./draft";
 import type { Note, Saved } from "./notes";
 
-function memDrafts(): DraftStore & { value: Draft | null } {
-  const s = {
-    value: null as Draft | null,
+type MemDrafts = DraftStore & { value: Draft | null; writes: Draft[]; failWrites: boolean };
+
+function memDrafts(): MemDrafts {
+  const s: MemDrafts = {
+    value: null,
+    writes: [],
+    failWrites: false,
     read: () => s.value,
-    write: (d: Draft) => {
+    write: (d) => {
+      if (s.failWrites) return false;
       s.value = d;
+      s.writes.push(d);
+      return true;
     },
     clear: () => {
       s.value = null;
@@ -21,11 +28,13 @@ function note(id: string, body: string, rev = 1): Note {
   return { id, title: body, body, pinned: false, rev, createdAt: 0, updatedAt: 0 };
 }
 
+type Err = { code: string; message: string };
+
 /** Fake backend that behaves like the Rust side (rev checks), with switchable failures. */
 function fakeApi() {
   const db = new Map<string, { body: string; rev: number }>();
   let seq = 0;
-  let fail: { code: string; message: string } | null = null;
+  let fail: Err | null = null;
   const calls: string[] = [];
   const api = {
     create: vi.fn(async (body: string): Promise<Note> => {
@@ -45,16 +54,25 @@ function fakeApi() {
       row.rev++;
       return { rev: row.rev, title: body, updatedAt: 0 };
     }),
+    open: vi.fn(async (id: string): Promise<Note> => {
+      calls.push(`open:${id}`);
+      if (fail) throw fail;
+      const row = db.get(id);
+      if (!row) throw { code: "not_found", message: "nota não encontrada" };
+      return note(id, row.body, row.rev);
+    }),
   };
   return {
     api,
     db,
     calls,
-    failWith: (f: { code: string; message: string } | null) => {
+    failWith: (f: Err | null) => {
       fail = f;
     },
   };
 }
+
+const IO_ERROR = { code: "io", message: "disco cheio" };
 
 describe("AutoSaver", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -74,11 +92,11 @@ describe("AutoSaver", () => {
     expect(s.noteId).toBe("n1");
   });
 
-  it("never creates a note for blank text", async () => {
+  it("never creates a note for blank text (including BOM/NEL)", async () => {
     const f = fakeApi();
     const s = new AutoSaver(f.api, { drafts: memDrafts() });
     s.load(null);
-    s.change("   \n\t");
+    s.change("   \n\t﻿\u0085");
     await s.flush();
     expect(f.calls).toEqual([]);
   });
@@ -145,32 +163,86 @@ describe("AutoSaver", () => {
     expect(f.db.get("a")?.body).toBe("v3");
   });
 
-  it("on failure: keeps the newest text in the emergency draft and retries until it works", async () => {
+  // Review E02, High: a save cut short (app closed mid-save) must not lose the text.
+  it("writes the emergency draft BEFORE sending each save, and clears it only after success", async () => {
     const f = fakeApi();
     f.db.set("a", { body: "v1", rev: 1 });
     const drafts = memDrafts();
-    const statuses: SaveStatus["kind"][] = [];
-    const s = new AutoSaver(f.api, { drafts, onStatus: (st) => statuses.push(st.kind) });
+    let release!: () => void;
+    const original = f.api.save.getMockImplementation()!;
+    f.api.save.mockImplementationOnce(async (id, body, rev) => {
+      await new Promise<void>((r) => (release = r));
+      return original(id, body, rev);
+    });
+    const s = new AutoSaver(f.api, { drafts });
+    s.load(note("a", "v1"));
+    s.change("texto no meio da gravação");
+    const p = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    // The process could die right now: the text is already on disk as a draft.
+    expect(drafts.value).toMatchObject({ noteId: "a", body: "texto no meio da gravação" });
+    release();
+    await p;
+    expect(drafts.value).toBeNull();
+  });
+
+  // Review E02, Low: a finished older save must not erase the draft of newer typing.
+  it("a successful older save keeps the draft of newer, unsaved typing", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "v1", rev: 1 });
+    const drafts = memDrafts();
+    let release!: () => void;
+    const original = f.api.save.getMockImplementation()!;
+    f.api.save.mockImplementationOnce(async (id, body, rev) => {
+      await new Promise<void>((r) => (release = r));
+      return original(id, body, rev);
+    });
+    const s = new AutoSaver(f.api, { drafts });
+    s.load(note("a", "v1"));
+    s.change("T1");
+    const p = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    s.change("T2"); // typed while T1 is being saved
+    release();
+    await p;
+    expect(drafts.value?.body).toBe("T2");
+    await vi.advanceTimersByTimeAsync(300); // debounce saves T2
+    expect(f.db.get("a")?.body).toBe("T2");
+    expect(drafts.value).toBeNull();
+  });
+
+  // Review E02: retries must happen on their own (no manual flush), with backoff.
+  it("retries a failed save on its own, backing off, until it works", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "v1", rev: 1 });
+    const drafts = memDrafts();
+    const statuses: SaveStatus[] = [];
+    const s = new AutoSaver(f.api, { drafts, onStatus: (st) => statuses.push(st) });
     s.load(note("a", "v1"));
 
-    f.failWith({ code: "io", message: "disco cheio" });
+    f.failWith(IO_ERROR);
     s.change("importante");
-    await s.flush();
-    expect(drafts.value).toMatchObject({ noteId: "a", body: "importante" });
-    expect(statuses.at(-1)).toBe("error");
+    await vi.advanceTimersByTimeAsync(300); // debounce -> 1st attempt fails
+    expect(f.api.save).toHaveBeenCalledTimes(1);
+    expect(statuses.at(-1)).toMatchObject({ kind: "error", retrying: true });
+    expect(drafts.value?.body).toBe("importante");
+
+    await vi.advanceTimersByTimeAsync(1000); // 2nd attempt (1 s later) fails
+    expect(f.api.save).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1000); // backoff is now 2 s: nothing yet
+    expect(f.api.save).toHaveBeenCalledTimes(2);
 
     s.change("importante e mais"); // typing while failing updates the draft at once
     expect(drafts.value?.body).toBe("importante e mais");
 
     f.failWith(null);
-    await vi.advanceTimersByTimeAsync(1000);
-    await s.flush();
+    await vi.advanceTimersByTimeAsync(1000); // the 2 s retry (debounce also fired) saves it
     expect(f.db.get("a")?.body).toBe("importante e mais");
     expect(drafts.value).toBeNull();
-    expect(statuses.at(-1)).toBe("saved");
+    expect(statuses.at(-1)?.kind).toBe("saved");
   });
 
-  it("on conflict: never overwrites the stored note, saves our text as a new note", async () => {
+  it("on conflict: never overwrites the stored note, saves our text as a new note (by itself)", async () => {
     const f = fakeApi();
     f.db.set("a", { body: "versão de outro lugar", rev: 5 });
     const drafts = memDrafts();
@@ -179,11 +251,10 @@ describe("AutoSaver", () => {
     const s = new AutoSaver(f.api, { drafts, onDiverted: diverted, onNoteCreated: created });
     s.load(note("a", "v1", 1)); // stale rev
     s.change("meu texto");
-    await s.flush();
+    await vi.advanceTimersByTimeAsync(300);
     expect(diverted).toHaveBeenCalled();
     expect(drafts.value).toMatchObject({ noteId: null, body: "meu texto" });
-    await vi.advanceTimersByTimeAsync(1000);
-    await s.flush();
+    await vi.advanceTimersByTimeAsync(1000); // retry, by timer
     expect(f.db.get("a")?.body).toBe("versão de outro lugar");
     expect(created).toHaveBeenCalledWith(expect.objectContaining({ body: "meu texto" }));
     expect(s.noteId).not.toBe("a");
@@ -194,10 +265,93 @@ describe("AutoSaver", () => {
     const s = new AutoSaver(f.api, { drafts: memDrafts() });
     s.load(note("sumiu", "x"));
     s.change("x editado");
-    await s.flush(); // not_found
-    await vi.advanceTimersByTimeAsync(1000);
-    await s.flush();
+    await vi.advanceTimersByTimeAsync(300 + 1000);
     expect([...f.db.values()].map((r) => r.body)).toEqual(["x editado"]);
+  });
+
+  // Review E02: permanent errors must not retry forever.
+  it("a permanent error (too large) stops retrying, keeps the draft and says why", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "v1", rev: 1 });
+    const drafts = memDrafts();
+    const statuses: SaveStatus[] = [];
+    const s = new AutoSaver(f.api, { drafts, onStatus: (st) => statuses.push(st) });
+    s.load(note("a", "v1"));
+    f.failWith({ code: "too_large", message: "a nota passou do limite" });
+    s.change("enorme");
+    await vi.advanceTimersByTimeAsync(300 + 60_000);
+    expect(f.api.save).toHaveBeenCalledTimes(1);
+    expect(statuses.at(-1)).toMatchObject({ kind: "error", retrying: false, message: "a nota passou do limite" });
+    expect(drafts.value?.body).toBe("enorme");
+  });
+
+  // Review E02, Low: error indicator stuck after a divert with blank text.
+  it("clears the error once nothing is left to save (blank text after a divert)", async () => {
+    const f = fakeApi();
+    const statuses: SaveStatus[] = [];
+    const s = new AutoSaver(f.api, { drafts: memDrafts(), onStatus: (st) => statuses.push(st) });
+    s.load(note("sumiu", "x"));
+    s.change(""); // cleared the note, which no longer exists
+    await vi.advanceTimersByTimeAsync(300);
+    expect(statuses.at(-1)?.kind).toBe("error");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(statuses.at(-1)?.kind).toBe("idle");
+    expect(f.api.create).not.toHaveBeenCalled();
+  });
+
+  it("tells the user when even the emergency copy could not be written", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "v1", rev: 1 });
+    const drafts = memDrafts();
+    drafts.failWrites = true;
+    const statuses: SaveStatus[] = [];
+    const s = new AutoSaver(f.api, { drafts, onStatus: (st) => statuses.push(st) });
+    s.load(note("a", "v1"));
+    f.failWith(IO_ERROR);
+    s.change("x");
+    await vi.advanceTimersByTimeAsync(300);
+    const last = statuses.at(-1);
+    expect(last?.kind === "error" && last.message).toContain("cópia de emergência");
+  });
+
+  it("protect() copies unsaved text to the draft synchronously", () => {
+    const f = fakeApi();
+    const drafts = memDrafts();
+    const s = new AutoSaver(f.api, { drafts });
+    s.load(note("a", "salvo"));
+    expect(s.protect()).toBe(true);
+    expect(drafts.writes).toHaveLength(0); // nothing unsaved: nothing written
+    s.change("ainda não salvo");
+    expect(s.protect()).toBe(true);
+    expect(drafts.value).toMatchObject({ noteId: "a", body: "ainda não salvo" });
+  });
+
+  // Review E02, Low: storage down at startup must not lose the note's identity.
+  it("text of a note that could not be opened yet is saved back into THAT note when storage returns", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "original", rev: 3 });
+    const drafts = memDrafts();
+    const s = new AutoSaver(f.api, { drafts });
+    f.failWith({ code: "unavailable", message: "banco travado" });
+    s.load(null, "a");
+    s.change("original editado");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(drafts.value).toMatchObject({ noteId: "a" }); // link kept
+    f.failWith(null);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.db.get("a")).toEqual({ body: "original editado", rev: 4 });
+    expect(f.api.create).not.toHaveBeenCalled();
+  });
+
+  it("if that note is gone for good, the text becomes a new note", async () => {
+    const f = fakeApi();
+    const diverted = vi.fn();
+    const s = new AutoSaver(f.api, { drafts: memDrafts(), onDiverted: diverted });
+    s.load(null, "apagada");
+    s.change("texto");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(diverted).toHaveBeenCalled();
+    expect([...f.db.values()].map((r) => r.body)).toEqual(["texto"]);
   });
 
   it("load() discards the old note's timers", async () => {

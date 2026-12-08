@@ -88,11 +88,15 @@ function Send-Hotkey {
 $Exe = (Resolve-Path $Exe).Path
 if (Get-Process nexnotes -ErrorAction SilentlyContinue) { throw "NexNotes já está aberto. Feche-o pela bandeja antes de medir." }
 
+# Own data folder: measuring must never open (or force-kill on top of) the owner's notes.
+$dataDir = Join-Path $PSScriptRoot ("..\__e2e_tmp__\measure-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force $dataDir | Out-Null
+$env:NEXNOTES_DATA_DIR = $dataDir
 $env:NEXNOTES_HOTKEY = 'Ctrl+Shift+/'
 if ($WebViewArgs) { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $WebViewArgs }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $proc = Start-Process $Exe -PassThru
-Remove-Item Env:NEXNOTES_HOTKEY
+Remove-Item Env:NEXNOTES_HOTKEY, Env:NEXNOTES_DATA_DIR
 if ($WebViewArgs) { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS }
 try {
   $hwnd = [IntPtr]::Zero
@@ -151,4 +155,6 @@ try {
 }
 finally {
   Get-Tree $proc.Id | Sort-Object Id -Descending | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 500
+  Remove-Item -Recurse -Force $dataDir -ErrorAction SilentlyContinue
 }

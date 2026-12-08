@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getHotkeyStatus, hideWindow, shouldHideOnKey, type HotkeyStatus } from "./lib/window";
@@ -6,11 +6,16 @@ import { AutoSaver, type SaveStatus } from "./lib/autosave";
 import { localDraftStore, type DraftStore } from "./lib/draft";
 import { flushDone, notesApi, type NotesApi } from "./lib/notes";
 import { startup } from "./lib/startup";
-import { deriveTitle } from "./lib/title";
+import { deriveTitle, isBlank } from "./lib/title";
 
 const FLUSH_EVENT = "nexnotes://flush";
-/** Hiding or quitting never waits longer than this for a save (the draft keeps the text anyway). */
-const FLUSH_WAIT_MS = 1500;
+/** Esc/✕ never wait longer than this before hiding (hiding does not stop the save). */
+const HIDE_WAIT_MS = 1500;
+/**
+ * "Sair" waits up to this for the save; Rust waits a bit longer (QUIT_FLUSH_TIMEOUT = 5 s).
+ * The emergency draft is written first, so even a cut-short save loses nothing.
+ */
+const QUIT_FLUSH_WAIT_MS = 4000;
 
 function withTimeout(p: Promise<void>, ms: number): Promise<void> {
   return Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
@@ -33,7 +38,7 @@ function statusLabel(s: SaveStatus): string {
     case "saved":
       return "Salvo";
     case "error":
-      return "Não salvo · tentando de novo";
+      return s.retrying ? "Não salvo · tentando de novo" : `Não salvo · ${s.message}`;
     default:
       return "";
   }
@@ -67,7 +72,7 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
     let alive = true;
     void startup(api, drafts).then((s) => {
       if (!alive) return;
-      saver.load(s.note);
+      saver.load(s.note, s.detachedNoteId);
       setText(s.text);
       setNotices((n) => [...n, ...s.notices]);
       if (s.recovered) {
@@ -88,17 +93,28 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
       .catch(() => setHotkey(null));
   }, []);
 
+  // Bumped whenever the window is shown again: a hide that was still waiting
+  // for a save must not hide the window the user just reopened.
+  const showSeq = useRef(0);
+  const saveThenHide = useCallback(() => {
+    const seq = showSeq.current;
+    saver.protect();
+    void withTimeout(saver.flush(), HIDE_WAIT_MS).then(() => {
+      if (showSeq.current === seq) void hideWindow();
+    });
+  }, [saver]);
+
   // Esc: save, then hide.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (shouldHideOnKey(e)) {
         e.preventDefault();
-        void withTimeout(saver.flush(), FLUSH_WAIT_MS).then(() => hideWindow());
+        saveThenHide();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [saver]);
+  }, [saveThenHide]);
 
   // Focus in: cursor ready. Focus out (Alt + /, clicking elsewhere, X): save now.
   useEffect(() => {
@@ -106,8 +122,12 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
     let disposed = false;
     getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (focused) areaRef.current?.focus();
-        else void saver.flush();
+        if (focused) {
+          showSeq.current++;
+          areaRef.current?.focus();
+        } else {
+          void saver.flush();
+        }
       })
       .then((fn) => {
         if (disposed) fn();
@@ -127,7 +147,8 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
     let unlisten: (() => void) | undefined;
     let disposed = false;
     listen(FLUSH_EVENT, () => {
-      void withTimeout(saver.flush(), FLUSH_WAIT_MS).finally(() => void flushDone());
+      saver.protect(); // a copy on disk first, whatever happens next
+      void withTimeout(saver.flush(), QUIT_FLUSH_WAIT_MS).finally(() => void flushDone());
     })
       .then((fn) => {
         if (disposed) fn();
@@ -136,7 +157,10 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
       .catch(() => {
         /* outside Tauri (tests) */
       });
-    const onUnload = () => void saver.flush();
+    const onUnload = () => {
+      saver.protect();
+      void saver.flush();
+    };
     window.addEventListener("beforeunload", onUnload);
     return () => {
       disposed = true;
@@ -150,7 +174,7 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
     saver.change(value);
   };
 
-  const title = text.trim() ? deriveTitle(text) : "Nova nota";
+  const title = isBlank(text) ? "Nova nota" : deriveTitle(text);
   const label = statusLabel(status);
 
   return (
@@ -164,7 +188,7 @@ export default function App({ api = notesApi, drafts: draftsProp }: Props) {
           className="bar-close"
           aria-label="Esconder (Esc)"
           title="Esconder (Esc)"
-          onClick={() => void withTimeout(saver.flush(), FLUSH_WAIT_MS).then(() => hideWindow())}
+          onClick={saveThenHide}
         >
           ✕
         </button>
