@@ -101,6 +101,8 @@ export default function App({
   const editorRef = useRef<Editor | null>(null);
   const newSeq = useRef(0);
   const busy = useRef(false);
+  /** A note action is running: the editor is read-only so no keystroke falls in between (M2 review H2). */
+  const [switching, setSwitching] = useState(false);
   const onEditor = useCallback((e: Editor | null) => {
     editorRef.current = e;
   }, []);
@@ -149,33 +151,60 @@ export default function App({
     return true;
   }, [saver, notice]);
 
-  /** Runs one note action at a time (double Ctrl+N must not race). */
-  const exclusive = useCallback(async (fn: () => Promise<void>) => {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      await fn();
-    } finally {
-      busy.current = false;
-    }
-  }, []);
+  /**
+   * Runs one note action at a time (double Ctrl+N must not race), with the editor
+   * read-only meanwhile: text typed between "saved" and "next note shown" would
+   * otherwise be thrown away by the switch (M2 review H2).
+   */
+  const exclusive = useCallback(
+    async (fn: () => Promise<void>) => {
+      if (busy.current) return;
+      busy.current = true;
+      setSwitching(true);
+      editorRef.current?.setEditable(false, false);
+      try {
+        await fn();
+      } finally {
+        busy.current = false;
+        setSwitching(false);
+        // An action that ends at once (opening the note already open) batches both
+        // setSwitching calls: the prop never changes, so give the editor back here.
+        const ed = editorRef.current;
+        if (ed && !ed.isDestroyed) ed.setEditable(true, false);
+      }
+    },
+    [],
+  );
 
-  /** `afterNav`: for back/forward, the history moves only once the switch really happened. */
+  /** Shows `note` only if the open note is still fully stored right now (no await in between). */
+  const showIfSettled = useCallback(
+    (note: Note | null, record = true): boolean => {
+      if (!saver.isSettled()) {
+        notice(CANT_SWITCH);
+        return false;
+      }
+      show(note, record);
+      return true;
+    },
+    [notice, saver, show],
+  );
+
+  /** `move`: for back/forward, the history moves only once the switch really happened. */
   const openNote = useCallback(
-    (id: string, record = true, afterNav?: NavState) =>
+    (id: string, record = true, move?: (s: NavState) => NavState) =>
       exclusive(async () => {
         setDialog(null);
         if (id === saver.noteId) return;
         if (!(await settle())) return;
         try {
-          show(await api.open(id), record);
-          if (afterNav) setNav(afterNav);
+          const note = await api.open(id);
+          if (showIfSettled(note, record) && move) setNav(move);
         } catch (e) {
           notice(`Não foi possível abrir a nota: ${errorMessage(e)}`);
           setNav((s) => forget(s, id));
         }
       }),
-    [api, exclusive, notice, saver, settle, show],
+    [api, exclusive, notice, saver, settle, showIfSettled],
   );
 
   const newNote = useCallback(
@@ -183,81 +212,114 @@ export default function App({
       exclusive(async () => {
         setDialog(null);
         if (!(await settle())) return;
-        show(null);
+        showIfSettled(null);
       }),
-    [exclusive, settle, show],
+    [exclusive, settle, showIfSettled],
   );
 
   const goBack = useCallback(() => {
+    // From a new note not yet in the history, "back" is the note just left (review L2).
+    const inHistory = current.id !== null && nav.stack[nav.index] === current.id;
+    if (!inHistory && nav.index >= 0) {
+      void openNote(nav.stack[nav.index], false);
+      return;
+    }
     const r = back(nav);
-    if (r) void openNote(r.id, false, r.state);
-  }, [nav, openNote]);
+    if (r) void openNote(r.id, false, (s) => back(s)?.state ?? s);
+  }, [current.id, nav, openNote]);
 
   const goForward = useCallback(() => {
     const r = forward(nav);
-    if (r) void openNote(r.id, false, r.state);
+    if (r) void openNote(r.id, false, (s) => forward(s)?.state ?? s);
   }, [nav, openNote]);
 
   const duplicate = useCallback(
     () =>
       exclusive(async () => {
+        if (!(await settle())) return;
         const id = saver.noteId;
         if (!id) return;
-        if (!(await settle())) return;
         try {
-          show(await organize.duplicate(id));
+          showIfSettled(await organize.duplicate(id));
         } catch (e) {
           notice(`Não foi possível duplicar: ${errorMessage(e)}`);
         }
       }),
-    [exclusive, notice, organize, saver, settle, show],
+    [exclusive, notice, organize, saver, settle, showIfSettled],
   );
 
+  const setPinned = useCallback(
+    (id: string, pinned: boolean) => {
+      if (id === saver.noteId) setCurrent((c) => ({ ...c, pinned }));
+    },
+    [saver],
+  );
+
+  // Pinning does not leave the note: no read-only editor, just one request at a time (review L3).
+  const pinBusy = useRef(false);
   const togglePin = useCallback(async () => {
     const id = saver.noteId;
-    if (!id) return;
+    if (!id || pinBusy.current) return;
+    pinBusy.current = true;
+    const next = !current.pinned;
     try {
-      await organize.pin(id, !current.pinned);
-      setCurrent((c) => ({ ...c, pinned: !c.pinned }));
+      await organize.pin(id, next);
+      setPinned(id, next);
     } catch (e) {
       notice(`Não foi possível fixar: ${errorMessage(e)}`);
+    } finally {
+      pinBusy.current = false;
     }
-  }, [current.pinned, notice, organize, saver]);
+  }, [current.pinned, notice, organize, saver, setPinned]);
 
   /** Sends the OPEN note to the Trash (saved first), then opens the next one. */
   const trashCurrent = useCallback(
     () =>
       exclusive(async () => {
         setDialog(null);
-        const id = saver.noteId;
         if (!(await settle())) return;
+        // Read after saving: a new note with text was just created by the save (review L1).
+        const id = saver.noteId;
         if (!id) {
-          show(null); // a new note never saved: nothing to trash
+          showIfSettled(null); // a blank new note: nothing to trash
           return;
         }
         try {
           await organize.trash(id);
           setNav((s) => forget(s, id));
           const next = (await organize.titles()).find((t) => t.id !== id);
-          show(next ? await api.open(next.id) : null);
+          const note = next ? await api.open(next.id) : null;
+          // The trashed note's text is stored: load the next one even if it is not "settled".
+          show(note);
           notice("Nota enviada para a Lixeira (fica lá por 30 dias).");
         } catch (e) {
           notice(`Não foi possível mandar para a Lixeira: ${errorMessage(e)}`);
         }
       }),
-    [api, exclusive, notice, organize, saver, settle, show],
+    [api, exclusive, notice, organize, saver, settle, show, showIfSettled],
   );
 
   const restoreVersion = useCallback(
     async (versionId: number) => {
-      const id = saver.noteId;
-      if (!id) return;
-      if (!(await settle())) throw new Error(CANT_SWITCH);
-      await organize.restoreVersion(id, versionId, saver.currentRev);
-      show(await api.open(id), false);
-      notice("Versão restaurada. O texto que estava antes foi guardado no histórico.");
+      let failure: unknown = null;
+      await exclusive(async () => {
+        const id = saver.noteId;
+        if (!id) return;
+        if (!(await settle())) {
+          failure = new Error(CANT_SWITCH);
+          return;
+        }
+        try {
+          await organize.restoreVersion(id, versionId, saver.currentRev);
+          show(await api.open(id), false);
+          notice("Versão restaurada. O texto que estava antes foi guardado no histórico.");
+        } catch (e) {
+          failure = e;
+        }
+      });
+      if (failure) throw failure;
     },
-    [api, notice, organize, saver, settle, show],
+    [api, exclusive, notice, organize, saver, settle, show],
   );
 
   // Open the last note (re-applying an unsaved emergency draft if there is one).
@@ -319,6 +381,9 @@ export default function App({
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
       const k = e.key.toLowerCase();
+      // With a dialog or menu open, only the Ctrl+P / Ctrl+K toggles are global: the rest
+      // (Ctrl+Shift+P on a search row, for example) belongs to the open list (review M1).
+      if (overlayIsOpen() && !((k === "p" || k === "k") && !e.shiftKey)) return;
       const run = (fn: () => void) => {
         e.preventDefault(); // also stops WebView2 defaults (Ctrl+P prints, Ctrl+N opens a window)
         e.stopPropagation();
@@ -408,19 +473,20 @@ export default function App({
   const open = (d: Exclude<Dialogs, null>) => () => setDialog(d);
   const close = (o: boolean) => !o && setDialog(null);
 
-  const commands: Command[] = [
+  // Memoized so the palette does not re-render on every keystroke (review L5).
+  const commands: Command[] = useMemo(() => [
     { id: "new", label: "Nova nota", icon: "plus", shortcut: "Ctrl+N", run: () => void newNote() },
-    { id: "search", label: "Buscar notas", icon: "search", shortcut: "Ctrl+P", run: open("search") },
+    { id: "search", label: "Buscar notas", icon: "search", shortcut: "Ctrl+P", run: () => setDialog("search") },
     { id: "pin", label: current.pinned ? "Desafixar nota" : "Fixar nota", icon: "pin", shortcut: "Ctrl+Shift+P", run: () => void togglePin(), disabled: !current.id },
     { id: "dup", label: "Duplicar nota", icon: "duplicate", shortcut: "Ctrl+D", run: () => void duplicate(), disabled: !current.id },
     { id: "back", label: "Voltar para a nota anterior", icon: "back", shortcut: "Ctrl+[", run: goBack, disabled: !back(nav) },
     { id: "fwd", label: "Avançar", icon: "forward", shortcut: "Ctrl+]", run: goForward, disabled: !forward(nav) },
-    { id: "history", label: "Histórico da nota", icon: "history", run: open("history"), disabled: !current.id },
+    { id: "history", label: "Histórico da nota", icon: "history", run: () => setDialog("history"), disabled: !current.id },
     { id: "trash-note", label: "Mandar nota para a Lixeira", icon: "trash", run: () => void trashCurrent() },
-    { id: "trash", label: "Abrir a Lixeira", icon: "trash", run: open("trash") },
-    { id: "look", label: "Aparência", icon: "palette", run: open("appearance") },
-    { id: "showcase", label: "Componentes (vitrine)", icon: "grid", run: open("showcase") },
-  ];
+    { id: "trash", label: "Abrir a Lixeira", icon: "trash", run: () => setDialog("trash") },
+    { id: "look", label: "Aparência", icon: "palette", run: () => setDialog("appearance") },
+    { id: "showcase", label: "Componentes (vitrine)", icon: "grid", run: () => setDialog("showcase") },
+  ], [current.id, current.pinned, duplicate, goBack, goForward, nav, newNote, togglePin, trashCurrent]);
 
   return (
     <div className="shell">
@@ -459,6 +525,7 @@ export default function App({
             currentId={current.id}
             onOpen={(id) => void openNote(id)}
             onTrashed={() => void trashCurrent()}
+            onPinned={setPinned}
           />
         )}
         {dialog === "commands" && <CommandPalette open onOpenChange={close} commands={commands} />}
@@ -482,7 +549,7 @@ export default function App({
         <NoteEditor
           noteKey={loaded.key}
           markdown={loaded.markdown}
-          editable={ready}
+          editable={ready && !switching}
           onChange={onChange}
           onLoaded={(identical, raw) => {
             if (identical || loaded.storedBody === null) return;

@@ -436,6 +436,17 @@ describe("AutoSaver", () => {
     expect(s.isSettled()).toBe(true);
   });
 
+  it("a note protected by the safety net but not edited is settled (M2 review H1)", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "| a | b |", rev: 1 });
+    const s = new AutoSaver(f.api, { drafts: memDrafts() });
+    s.load(note("a", "| a | b |"));
+    s.preserveOriginal("| a | b |");
+    await s.flush();
+    expect(s.isSettled()).toBe(true);
+    expect(f.calls).toEqual([]); // and nothing was written
+  });
+
   it("load() discards the old note's timers", async () => {
     const f = fakeApi();
     const s = new AutoSaver(f.api, { drafts: memDrafts() });

@@ -83,7 +83,8 @@ pub(crate) fn auto_version(
         .optional()?;
     let due = match &newest {
         None => true,
-        Some((at, body)) => now - at >= AUTO_INTERVAL_MS && body != replaced,
+        // A version dated in the future (clock moved back) does not block new ones (review L6).
+        Some((at, body)) => (now - at >= AUTO_INTERVAL_MS || *at > now) && body != replaced,
     };
     if due {
         tx.execute(
@@ -129,6 +130,17 @@ pub fn restore(
 pub fn purge(db: &Db, now: i64) -> Result<(usize, usize), DbError> {
     let mut conn = db.conn();
     let tx = conn.transaction()?;
+    // Clock behind the data (wrong date, BIOS reset): deleting by age would be a guess,
+    // so nothing is purged until the clock is past the newest write (review L6).
+    let newest: i64 = tx.query_row(
+        "SELECT MAX(t) FROM (SELECT MAX(updated_at) AS t FROM notes UNION ALL SELECT MAX(created_at) FROM note_versions)",
+        [],
+        |r| r.get::<_, Option<i64>>(0),
+    )?
+    .unwrap_or(0);
+    if now < newest {
+        return Ok((0, 0));
+    }
     let mut versions = tx.execute(
         "DELETE FROM note_versions WHERE reason = ?1 AND created_at < ?2",
         params![REASON_PRE_EDITOR, now - KEEP_PRE_EDITOR_MS],
@@ -262,6 +274,10 @@ mod tests {
             )
             .unwrap();
         }
+        // Real "now" is unrelated to T0: pin the notes' dates under it.
+        db.conn()
+            .execute("UPDATE notes SET updated_at = ?1", [T0 - DAY_MS])
+            .unwrap();
         assert_eq!(purge(&db, T0).unwrap(), (2, 1));
         let left: Vec<String> = list(&db, &keep.id)
             .unwrap()
@@ -277,6 +293,31 @@ mod tests {
         );
         // Live notes are never touched by retention.
         assert_eq!(notes::open(&db, &keep.id).unwrap().body, "fica");
+    }
+
+    #[test]
+    fn a_clock_behind_the_data_purges_nothing() {
+        let (_d, db) = fresh();
+        let n = notes::create(&db, "x").unwrap();
+        db.conn()
+            .execute(
+                "UPDATE notes SET updated_at = ?2, deleted_at = ?2 WHERE id = ?1",
+                params![n.id, T0],
+            )
+            .unwrap();
+        // Clock reset to a year before the last write: nothing is old, nothing goes.
+        assert_eq!(purge(&db, T0 - 365 * DAY_MS).unwrap(), (0, 0));
+        assert_eq!(notes::trash_list(&db, 50, 0).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_future_dated_version_does_not_block_history() {
+        let (_d, db) = fresh();
+        let n = notes::create(&db, "v1").unwrap();
+        notes::save_with(&db, &n.id, "v2", 1, T0 + 365 * DAY_MS, None).unwrap();
+        // The clock went back a year: the next edit still keeps a version.
+        notes::save_with(&db, &n.id, "v3", 2, T0, None).unwrap();
+        assert_eq!(list(&db, &n.id).unwrap().len(), 2);
     }
 
     #[test]

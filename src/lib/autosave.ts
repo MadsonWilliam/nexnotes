@@ -76,12 +76,10 @@ export class AutoSaver {
    * because the emergency draft holds only ONE text (M2).
    */
   isSettled(): boolean {
-    return (
-      !this.failing &&
-      this.inflight === null &&
-      (this.pending === null || this.pending === this.lastSaved) &&
-      this.keepOriginal.length === 0
-    );
+    // An original waiting to be kept does NOT count: it only matters before an
+    // overwrite, and with nothing pending nothing will overwrite it (M2 review H1:
+    // every note protected by the M1 safety net blocked switching).
+    return !this.failing && this.inflight === null && (this.pending === null || this.pending === this.lastSaved);
   }
 
   /**

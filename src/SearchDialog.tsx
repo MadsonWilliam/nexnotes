@@ -23,6 +23,7 @@ export function SearchDialog({
   currentId,
   onOpen,
   onTrashed,
+  onPinned,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -30,6 +31,8 @@ export function SearchDialog({
   currentId: string | null;
   onOpen: (id: string) => void;
   onTrashed: (id: string) => void;
+  /** Tells the screen, so the open note's pin mark follows (review M1). */
+  onPinned?: (id: string, pinned: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [titles, setTitles] = useState<NoteSummary[]>([]);
@@ -42,7 +45,11 @@ export function SearchDialog({
     let alive = true;
     api
       .titles()
-      .then((t) => alive && setTitles(t))
+      .then((t) => {
+        if (!alive) return;
+        setTitles(t);
+        setError(null); // a later success clears an old error (review L9)
+      })
       .catch((e) => alive && setError(errorMessage(e)));
     return () => {
       alive = false;
@@ -57,7 +64,11 @@ export function SearchDialog({
     const t = setTimeout(() => {
       api
         .search(q, 50)
-        .then((h) => alive && setHits(h))
+        .then((h) => {
+          if (!alive) return;
+          setHits(h);
+          setError(null);
+        })
         .catch((e) => alive && setError(errorMessage(e)));
     }, 120);
     return () => {
@@ -89,6 +100,7 @@ export function SearchDialog({
   const pin = async (r: Row) => {
     try {
       await api.pin(r.id, !r.pinned);
+      onPinned?.(r.id, !r.pinned);
       setVersion((v) => v + 1);
     } catch (e) {
       setError(errorMessage(e));

@@ -56,11 +56,21 @@ pub fn extract(body: &str) -> BTreeSet<String> {
             }
             let starts_word = i == 0 || chars[i - 1].is_whitespace() || chars[i - 1] == '(';
             if !in_code && c == '#' && starts_word {
+                // The editor writes "_" and "-" as "\_" / "\-": still part of the tag (review M2).
                 let mut j = i + 1;
-                while j < chars.len() && is_tag_char(chars[j]) {
-                    j += 1;
+                let mut name = String::new();
+                while j < chars.len() {
+                    if is_tag_char(chars[j]) {
+                        name.push(chars[j]);
+                        j += 1;
+                    } else if chars[j] == '\\' && matches!(chars.get(j + 1), Some('_') | Some('-'))
+                    {
+                        name.push(chars[j + 1]);
+                        j += 2;
+                    } else {
+                        break;
+                    }
                 }
-                let name: String = chars[i + 1..j].iter().collect();
                 // "#" followed by a space is a Markdown heading, "##x" is not a tag;
                 // a tag needs at least one letter ("#1" is an issue number).
                 if !name.is_empty()
@@ -135,6 +145,14 @@ mod tests {
 
     fn tags(s: &str) -> Vec<String> {
         extract(s).into_iter().collect()
+    }
+
+    #[test]
+    fn escaped_underscore_and_dash_stay_in_the_tag() {
+        // What the editor writes for "#meu_projeto #a-b" (review M2).
+        assert_eq!(tags(r"ver #meu\_projeto e #a\-b"), ["a-b", "meu_projeto"]);
+        // An escaped "#" is still never a tag.
+        assert!(tags(r"\#nada").is_empty());
     }
 
     #[test]

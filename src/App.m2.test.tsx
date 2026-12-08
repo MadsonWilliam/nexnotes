@@ -281,6 +281,89 @@ describe("M2: search, trash, history", () => {
     expect(await screen.findByText(/Versão restaurada/)).toBeTruthy();
   });
 
+  it("the editor is read-only while switching: typing then cannot reach the wrong note (review H2)", async () => {
+    const b = backend({ a: "Nota A", b: "Nota B" });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const realOpen = b.api.open;
+    b.api.open = vi.fn(async (id: string) => {
+      await gate;
+      return realOpen(id);
+    });
+    renderApp(b);
+    await waitMd("Nota A");
+    key("p");
+    const input = await screen.findByRole("combobox", { name: "Buscar notas" });
+    fireEvent.change(input, { target: { value: "Nota B" } });
+    await screen.findByRole("option", { name: /Nota B/ });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(editorEl().editor.isEditable).toBe(false));
+    act(() => release());
+    await waitMd("Nota B");
+    await waitFor(() => expect(editorEl().editor.isEditable).toBe(true));
+    expect(b.rows.get("a")?.body).toBe("Nota A");
+  });
+
+  it("opening the note already open leaves the editor editable", async () => {
+    const b = backend({ a: "Aberta", b: "Outra" });
+    renderApp(b);
+    await waitMd("Aberta");
+    key("p");
+    const input = await screen.findByRole("combobox", { name: "Buscar notas" });
+    fireEvent.change(input, { target: { value: "Aberta" } });
+    await screen.findByRole("option", { name: /Aberta/ });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Buscar notas" })).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(editorEl().editor.isEditable).toBe(true);
+  });
+
+  it("Ctrl+Shift+P inside the search pins the highlighted row, not the open note (review M1)", async () => {
+    const b = backend({ a: "Aberta", b: "Outra" });
+    renderApp(b);
+    await waitMd("Aberta");
+    key("p");
+    const input = await screen.findByRole("combobox", { name: "Buscar notas" });
+    fireEvent.change(input, { target: { value: "Outra" } });
+    await screen.findByRole("option", { name: /Outra/ });
+    fireEvent.keyDown(input, { key: "P", ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(b.rows.get("b")?.pinned).toBe(true));
+    expect(b.rows.get("a")?.pinned).toBe(false);
+  });
+
+  it("erasing forever: focus starts on Cancelar, and confirming erases (review M3)", async () => {
+    const b = backend({ a: "Aberta", t: "Na lixeira" });
+    b.rows.get("t")!.deleted = true;
+    renderApp(b);
+    await waitMd("Aberta");
+    key("k");
+    const input = await screen.findByRole("combobox", { name: "Comandos" });
+    fireEvent.change(input, { target: { value: "abrir a lixeira" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Na lixeira");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir…" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancelar" })));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir para sempre" }));
+    await waitFor(() => expect(b.log).toContain("erase:t"));
+    expect(b.rows.has("a")).toBe(true);
+  });
+
+  it("a new note sent to the Trash right after typing is the one that goes (review L11)", async () => {
+    const b = backend({ a: "Antiga" });
+    renderApp(b);
+    await waitMd("Antiga");
+    key("n");
+    await waitMd("");
+    typeNote("Recém-criada");
+    key("k");
+    const input = await screen.findByRole("combobox", { name: "Comandos" });
+    fireEvent.change(input, { target: { value: "mandar" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(b.log.some((l) => l.startsWith("trash:n"))).toBe(true));
+    expect(b.rows.get("a")?.deleted).toBe(false);
+    expect([...b.rows.values()].find((r) => r.body === "Recém-criada")?.deleted).toBe(true);
+  });
+
   it("pinning from the keyboard (Ctrl+Shift+P)", async () => {
     const b = backend({ a: "Fixar" });
     renderApp(b);

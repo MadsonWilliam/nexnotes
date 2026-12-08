@@ -107,10 +107,13 @@ export function TrashDialog({
               {confirming?.id === n.id ? (
                 <span className="nn-row-actions" role="group" aria-label="Confirmar exclusão">
                   <span className="nn-hint nn-hint-warn">Não dá para desfazer.</span>
-                  <Button variant="danger" onClick={() => void erase(n)} autoFocus>
+                  <Button variant="danger" onClick={() => void erase(n)}>
                     Excluir para sempre
                   </Button>
-                  <Button onClick={() => setConfirming(null)}>Cancelar</Button>
+                  {/* Focus on the safe choice: Enter does not erase by accident (review M3). */}
+                  <Button onClick={() => setConfirming(null)} autoFocus>
+                    Cancelar
+                  </Button>
                 </span>
               ) : (
                 <span className="nn-row-actions">
