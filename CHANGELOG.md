@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [0.3.0] - 2026-12-08
+
+### Adicionado
+- E03 Design system: cor própria **Iris** (violeta), com Aurora e Ember como alternativas.
+- Temas escuro, claro e sistema (acompanha o Windows).
+- Cor de destaque personalizável: o texto sobre ela fica branco ou preto sozinho, e cores que sumiriam no fundo são ajustadas com aviso.
+- Transparência: Mica ou Acrylic (Windows 11) e opacidade do fundo.
+- Fontes embutidas: Inter, League Spartan e JetBrains Mono.
+- Menu ⋯ com Aparência e vitrine de componentes.
+
+### Corrigido
+- Esc dentro de um diálogo fecha só o diálogo.
+
 ## [0.2.0] - 2026-12-08
 
 ### Adicionado

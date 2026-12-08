@@ -13,6 +13,7 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-024 | 2026-12-08 | Repositório **público** no GitHub do dono (`MadsonWilliam/nexnotes`) | Pedido do dono. Revisa D-013: em repositório público o CI é gratuito e sem cota, então roda em toda PR para `main` e em push na `main` |
 | D-025 | 2026-12-08 | **Cor própria e marcante** para o NexNotes (não o azul Nexium), no espírito do Raycast, com cor de destaque **personalizável**. O texto sobre qualquer cor escolhida é calculado automaticamente: claro sobre cor escura, escuro sobre cor clara, sempre com contraste AA | Pedido do dono. Substitui a parte de cor de D-010; as fontes de D-010 continuam. A proposta da cor sai na E03 |
 | D-027 | 2026-12-08 | **A identidade visual da Nexium não é pública.** Os PDFs de marca ficam só na máquina (`docs/*.pdf` no `.gitignore`); o histórico do GitHub foi reescrito sem o arquivo | Pedido do dono |
+| D-038 | 2026-12-08 | Cor padrão **Iris** (violeta `#A78BFA` no escuro, `#6D28D9` no claro, fundo índigo `#14122B`). Aurora e Ember entram como temas prontos | Escolha do dono entre três prévias (canvas "NexNotes — direções de cor") |
 | D-026 | 2026-12-08 | **Sem importação do Raycast** | O dono vai higienizar e trazer as notas por conta própria. Exportar/importar Markdown (M4) continua |
 
 ## Propostas do executor (valem até o dono ajustar)
@@ -47,6 +48,11 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-035 | 2026-12-08 | Coluna `is_blank` calculada no Rust; a migration v1 foi ajustada antes de ser publicada | O `trim()` do SQLite só tira espaços. A v1 ainda não estava na `main` nem instalada; daqui em diante, migration publicada não muda |
 | D-036 | 2026-12-08 | Rascunho de emergência gravado **antes** de cada gravação; "Sair" espera até 4 s pela tela e o Rust até 5 s | Achado Alto da revisão independente: uma gravação lenta interrompida não podia perder o texto. Quem protege é o rascunho, não o tempo de espera |
 | D-037 | 2026-12-08 | O e2e com teclado simulado digita tecla por tecla e para se o foco sair do NexNotes (resultado "inconclusivo") | Com alguém usando o PC, teclas reais se misturavam e teclas simuladas poderiam ir para outro programa |
+| D-039 | 2026-12-08 | Fontes embutidas via `@fontsource` (só latino, pesos usados): League Spartan (títulos), Inter (texto), JetBrains Mono (código). Glacial Indifference fica de fora | As três são OFL. Glacial Indifference não tem licença clara para embutir; o nome "NexNotes" na marca pode usá-la como imagem depois |
+| D-040 | 2026-12-08 | CSS com variáveis (`--nn-*`) e sem Tailwind; Radix só nos componentes com acessibilidade difícil (Select, menu, diálogo) | Tela pequena, poucas peças: Tailwind traria uma etapa de build e convenções para pouco ganho. Radix garante teclado e leitor de tela no que é difícil fazer à mão |
+| D-041 | 2026-12-08 | Configurações guardadas no banco (`app_state`, chaves `setting.*`), não no `localStorage` | O `localStorage` some se a pasta do WebView for limpa; as configurações devem acompanhar o backup das notas (M4) |
+| D-042 | 2026-12-08 | Diálogos (Aparência, vitrine) carregados só quando abertos (`React.lazy`) | Medido: memória escondida 105,3 → 102,4 MB. A janela passa o dia escondida; o que não aparece não deve ocupar memória |
+| D-043 | 2026-12-08 | Tudo que mostra a janela em teste automático (prints, medição do atalho, e2e) só roda com o ok do dono; `measure.ps1 -MemoryOnly` mede sem mostrar a janela | O print tomou o foco enquanto o dono jogava |
 | D-021 | 2026-12-08 | Se o atalho estiver ocupado (ex.: Raycast no Alt + /), o app abre a janela mostrando o motivo, em vez de falhar em silêncio | Sem atalho o app ficaria invisível. O dono usa o Raycast hoje com o mesmo atalho |
 
 ## Em aberto (preciso do dono)
