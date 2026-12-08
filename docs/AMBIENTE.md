@@ -22,6 +22,18 @@ Tudo o que existe fora do código. Só **nomes** de variáveis, nunca valores.
 | Nome | Para quê |
 |---|---|
 | `NEXNOTES_HOTKEY` | Só para desenvolvimento e medição: troca o atalho global (ex.: `Ctrl+Shift+/`) |
+| `NEXNOTES_DATA_DIR` | Só para testes: usa outra pasta de dados, para nunca tocar nas notas do dono |
+
+## Arquivos de dados (E02)
+
+- `nexnotes.db` (+ `-wal`): as notas. Aberto em modo exclusivo enquanto o app roda.
+- `backups\pre-migracao-vN-<ms>.db`: cópia feita antes de cada migration.
+- `nexnotes.corrompido-<ms>.db`: arquivo ilegível guardado (nunca apagado pelo app).
+- Rascunho de emergência: `localStorage` do WebView2 (pasta `EBWebView` dentro da pasta de dados).
+
+## Testes que precisam do Python
+
+`scripts/e2e-persist.ps1` lê o banco com o `sqlite3` do Python 3 (já instalado na máquina do dono).
 
 ## GitHub
 

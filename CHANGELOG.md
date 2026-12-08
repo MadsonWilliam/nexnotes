@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [0.2.0] - 2026-12-08
+
+### Adicionado
+- E02 Dados: notas salvas sozinhas em SQLite (300 ms depois de parar de digitar, ao perder o foco, ao esconder e ao sair).
+- O app abre na última nota editada; a primeira linha é o título.
+- Rascunho de emergência: texto ainda não confirmado no banco fica guardado no disco e volta na próxima abertura.
+- Arquivo de notas danificado é guardado à parte e um novo é criado, com aviso.
+- Indicador "Salvo / Salvando… / Não salvo".
+- `nexnotes.exe --quit` fecha o app com segurança.
+
+### Corrigido
+- Sair no meio de uma gravação lenta podia perder o texto (achado da revisão independente).
+
 ## [0.1.0] - 2026-12-08
 
 ### Adicionado
