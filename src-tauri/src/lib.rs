@@ -113,6 +113,9 @@ pub fn run() {
                 window::show(app);
             }
         }))
+        // Ctrl+click on a link opens the browser (scope in capabilities: http, https, mailto;
+        // http is allowed for intranet links, D-046).
+        .plugin(tauri_plugin_opener::init())
         .manage(commands::QuitGate::default())
         .invoke_handler(tauri::generate_handler![
             hide_window,
@@ -125,6 +128,7 @@ pub fn run() {
             commands::note_trash,
             commands::note_restore,
             commands::flush_done,
+            commands::note_snapshot,
             commands::setting_get,
             commands::setting_set,
             commands::window_set_effect,
@@ -146,6 +150,9 @@ pub fn run() {
             if failed {
                 // Without a hotkey the app would be invisible: open it so the user sees why.
                 window::show(app.handle());
+            } else if let Some(w) = app.get_webview_window(window::MAIN) {
+                // Starts hidden: low memory until the first Alt + /.
+                window::set_memory_low(&w, true);
             }
             Ok(())
         })
@@ -155,7 +162,7 @@ pub fn run() {
                 && win.label() == window::MAIN
             {
                 api.prevent_close();
-                let _ = win.hide();
+                window::hide(win.app_handle());
             }
         })
         .run(tauri::generate_context!())

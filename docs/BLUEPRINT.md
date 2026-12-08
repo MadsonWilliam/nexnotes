@@ -107,7 +107,7 @@ Medido no computador do dono a cada entrega e registrado no relatório.
 | Medida | Meta |
 |---|---|
 | Instalador | ≤ 10 MB |
-| Memória privada com a janela escondida | ≤ 100 MB (somando os processos do app e do WebView2; D-020) |
+| Memória privada com a janela escondida | ≤ 112 MB (somando os processos do app e do WebView2; D-051, que substitui os 100 MB de D-020) |
 | Memória privada com a janela aberta e 1 000 notas | ≤ 130 MB (D-020) |
 | CPU parado (aberto ou escondido) | ~0 %, sem timers rodando à toa |
 | Do atalho até a janela visível e com foco | mediana ≤ 120 ms, pior ≤ 150 ms (D-020) |

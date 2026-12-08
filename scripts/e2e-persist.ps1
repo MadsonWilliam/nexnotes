@@ -7,6 +7,7 @@
   de teste via NEXNOTES_HOTKEY: as notas do dono e o Raycast não são tocados.
   Lê o banco com o sqlite3 do Python depois que o app fecha.
   Cenários:
+    (M1) No editor, Enter cria um parágrafo: no Markdown isso é uma linha em branco.
     1. Digitar, esperar o salvamento, MATAR o processo, conferir o banco.
     2. Abrir de novo: abre na última nota (texto novo é acrescentado à mesma nota).
     3. Digitar e sair com `--quit` 50 ms depois (antes do salvamento de 300 ms): nada se perde.
@@ -112,7 +113,7 @@ try {
   Stop-Process -Id $app.Proc.Id -Force; $app.Proc.WaitForExit(5000) | Out-Null
   $rows = Query "SELECT body FROM notes"
   $body1 = if ($rows.Count -eq 1) { $rows[0][0] } else { '' }
-  Check '1. Matar o processo depois de digitar' ($rows.Count -eq 1 -and $body1 -eq "Teste e2e kill`nacentuação ok") "notas=$($rows.Count) codigos=$(Codes $body1)"
+  Check '1. Matar o processo depois de digitar' ($rows.Count -eq 1 -and $body1 -eq "Teste e2e kill`n`nacentuação ok") "notas=$($rows.Count) codigos=$(Codes $body1)"
 
   # 2. reopen: same note is loaded (new text joins it, no second note)
   $app = Start-App; Show-App $app
@@ -121,7 +122,7 @@ try {
   Stop-Process -Id $app.Proc.Id -Force; $app.Proc.WaitForExit(5000) | Out-Null
   $rows = Query "SELECT body FROM notes"
   $body2 = if ($rows.Count -ge 1) { $rows[0][0] } else { '' }
-  Check '2. Abre na última nota' ($rows.Count -eq 1 -and $body2 -eq "Teste e2e kill`nacentuação ok`nreaberta") "notas=$($rows.Count) texto='$body2'"
+  Check '2. Abre na última nota' ($rows.Count -eq 1 -and $body2 -eq "Teste e2e kill`n`nacentuação ok`n`nreaberta") "notas=$($rows.Count) texto='$body2'"
 
   # 3. type and quit 50 ms later (inside the 300 ms debounce): the quit gate must save it
   $app = Start-App; Show-App $app

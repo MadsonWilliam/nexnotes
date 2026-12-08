@@ -4,6 +4,21 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [0.4.0] - 2026-12-08
+
+### Adicionado
+- M1 Editor: edição visual em Markdown, com a primeira linha como título.
+- Bloco de código com cores (10 linguagens), escolha de linguagem e botão Copiar (Ctrl+Shift+C).
+- Spoiler `||texto||`, marca-texto `==texto==`, avisos `> [!NOTE]`, tarefas, listas, citação, títulos, divisor e links (Ctrl+clique abre).
+- Menu `/` de comandos e barra de formatação ao selecionar texto.
+- Colar de páginas web sem estilos estranhos.
+- Contador de palavras.
+- Proteção: antes de o editor mudar o texto guardado de uma nota, o original é guardado como versão anterior, com aviso.
+
+### Corrigido
+- Notas grandes abrem rápido (1 MB em ~0,1 s).
+- Memória menor enquanto a janela está escondida.
+
 ## [0.3.0] - 2026-12-08
 
 ### Adicionado

@@ -123,26 +123,364 @@ mark {
   text-overflow: ellipsis;
 }
 
-.editor {
+/* ---------- Editor (M1) ---------- */
+
+.nn-editor-wrap {
   flex: 1;
-  resize: none;
-  border: 0;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+.nn-editor {
+  min-height: 100%;
+  margin: 0;
   outline: none;
-  padding: 14px 18px;
-  background: transparent;
+  padding: 14px 18px 40px;
   color: var(--nn-text);
-  font: inherit;
   font-size: 15px;
   line-height: 1.6;
   caret-color: var(--nn-accent);
+  word-wrap: break-word;
 }
 
-.editor::placeholder {
+.nn-editor ::selection {
+  background: var(--nn-accent-soft);
+}
+
+.nn-editor > * {
+  margin: 0 0 0.55em;
+}
+
+/* The first line is the title (Raycast-style), whatever block it is. */
+.nn-editor > :first-child {
+  font-family: var(--nn-font-title);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: 0.6em;
+}
+
+.nn-editor h1,
+.nn-editor h2,
+.nn-editor h3 {
+  font-family: var(--nn-font-title);
+  line-height: 1.3;
+  margin-top: 0.9em;
+}
+
+.nn-editor h1 {
+  font-size: 21px;
+}
+
+.nn-editor h2 {
+  font-size: 18px;
+}
+
+.nn-editor h3 {
+  font-size: 16px;
+}
+
+.nn-editor p.is-empty::before,
+.nn-editor .is-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--nn-muted);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+
+.nn-editor a {
+  color: var(--nn-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: text;
+}
+
+.nn-editor ul,
+.nn-editor ol {
+  padding-left: 1.4em;
+}
+
+.nn-editor blockquote {
+  margin-left: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--nn-line);
   color: var(--nn-muted);
 }
 
-.editor::selection {
+.nn-editor hr {
+  border: 0;
+  border-top: 1px solid var(--nn-line);
+  margin: 1em 0;
+}
+
+.nn-editor code {
+  color: var(--nn-accent-text);
+}
+
+/* Task list */
+.nn-editor ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.nn-editor ul[data-type="taskList"] li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.nn-editor ul[data-type="taskList"] li > label {
+  margin-top: 0.25em;
+  flex-shrink: 0;
+}
+
+.nn-editor ul[data-type="taskList"] li > label input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--nn-accent);
+  cursor: pointer;
+}
+
+.nn-editor ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+
+.nn-editor li > p,
+.nn-editor li > div > p {
+  margin: 0;
+}
+
+.nn-editor li + li {
+  margin-top: 2px;
+}
+
+.nn-editor ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--nn-muted);
+  text-decoration: line-through;
+}
+
+/* Spoiler: hidden until hovered or the cursor is inside the editor selection */
+.nn-spoiler {
+  border-radius: 3px;
+  background: var(--nn-code);
+  filter: blur(5px);
+  transition: filter var(--nn-speed);
+}
+
+.nn-spoiler:hover,
+.ProseMirror-focused .nn-spoiler:has(+ .ProseMirror-separator),
+.nn-spoiler::selection {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nn-spoiler {
+    transition: none;
+  }
+}
+
+/* Callout */
+.nn-callout {
+  border: 1px solid var(--nn-line);
+  border-left: 3px solid var(--nn-accent);
+  border-radius: 8px;
+  padding: 26px 12px 8px;
+  background: var(--nn-surface);
+  position: relative;
+}
+
+.nn-callout::before {
+  content: attr(data-label);
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--nn-accent-text);
+}
+
+.nn-callout[data-callout="WARNING"],
+.nn-callout[data-callout="CAUTION"] {
+  border-left-color: var(--nn-warn);
+}
+
+.nn-callout[data-callout="WARNING"]::before,
+.nn-callout[data-callout="CAUTION"]::before {
+  color: var(--nn-warn);
+}
+
+.nn-callout > :last-child {
+  margin-bottom: 0;
+}
+
+/* Code block */
+.nn-code {
+  border: 1px solid var(--nn-line);
+  border-radius: 8px;
+  background: var(--nn-code);
+  overflow: hidden;
+  font-family: var(--nn-font);
+  font-weight: 400;
+  font-size: 15px;
+}
+
+.nn-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 0 8px;
+  user-select: none;
+}
+
+.nn-code-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--nn-muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+.nn-code-lang:hover {
+  color: var(--nn-text);
+}
+
+.nn-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--nn-accent);
+  color: var(--nn-on-accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nn-code pre {
+  margin: 0;
+  padding: 6px 12px 12px;
+  overflow-x: auto;
+}
+
+.nn-code pre code {
+  font-family: var(--nn-font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: transparent;
+  padding: 0;
+  color: var(--nn-text);
+  white-space: pre;
+}
+
+/* Syntax colors (lowlight / highlight.js classes) from the palette */
+.nn-code .hljs-keyword,
+.nn-code .hljs-built_in,
+.nn-code .hljs-selector-tag,
+.nn-code .hljs-type {
+  color: var(--nn-code-kw);
+}
+
+.nn-code .hljs-string,
+.nn-code .hljs-regexp,
+.nn-code .hljs-attr {
+  color: var(--nn-code-str);
+}
+
+.nn-code .hljs-variable,
+.nn-code .hljs-template-variable,
+.nn-code .hljs-number,
+.nn-code .hljs-literal {
+  color: var(--nn-code-var);
+}
+
+.nn-code .hljs-comment,
+.nn-code .hljs-quote {
+  color: var(--nn-muted);
+  font-style: italic;
+}
+
+/* Formatting bar over a selection */
+.nn-bubble {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--nn-surface);
+  border: 1px solid var(--nn-line);
+  border-radius: 8px;
+  box-shadow: var(--nn-shadow);
+  z-index: 40;
+}
+
+.nn-bubble-btn {
+  min-width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nn-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nn-bubble-btn:hover {
   background: var(--nn-accent-soft);
+}
+
+.nn-bubble-btn.is-on {
+  background: var(--nn-accent);
+  color: var(--nn-on-accent);
+}
+
+.nn-bubble-btn.nn-i {
+  font-style: italic;
+}
+
+.nn-bubble-btn.nn-s {
+  text-decoration: line-through;
+}
+
+.nn-bubble-btn.nn-mk {
+  background: var(--nn-mark);
+}
+
+.nn-bubble-link {
+  display: flex;
+  gap: 4px;
+}
+
+.nn-bubble-link .nn-input {
+  height: 28px;
+  width: 220px;
+}
+
+/* "/" menu */
+.nn-popup-host {
+  position: fixed;
+  z-index: 60;
+}
+
+.nn-slash {
+  max-height: 280px;
+  overflow-y: auto;
+  min-width: 220px;
 }
 
 .foot {

@@ -17,6 +17,14 @@ describe("deriveTitle", () => {
     expect(deriveTitle("\r\n\r\nCRLF\r\nx")).toBe("CRLF");
     expect(deriveTitle("> citação")).toBe("citação");
     expect(deriveTitle("- [x] feito")).toBe("feito");
+    // M1: Markdown out of titles; spoilers never shown (same list in notes.rs).
+    expect(deriveTitle("Senha ||abc-123|| do painel")).toBe("Senha ••• do painel");
+    expect(deriveTitle("preço 5\\*3 e a\\_b")).toBe("preço 5*3 e a_b");
+    expect(deriveTitle("**Pausa** do ==agente== `x` ~~y~~")).toBe("Pausa do agente x y");
+    expect(deriveTitle("&#32;   recuado &lt;tag&gt; &amp;")).toBe("recuado <tag> &");
+    expect(deriveTitle("\\|\\|não é spoiler")).toBe("||não é spoiler");
+    expect(deriveTitle("||só abre")).toBe("||só abre");
+    expect(deriveTitle("||segredo||")).toBe("•••");
   });
 
   it("isBlank uses the same set as Rust (BOM and NEL included)", () => {

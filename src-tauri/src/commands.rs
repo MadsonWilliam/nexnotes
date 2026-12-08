@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::db::{Db, DbError, notes, settings};
+use crate::db::{Db, DbError, notes, settings, versions};
 
 /// Dev/test override so automated runs never touch the owner's notes.
 pub const DATA_DIR_ENV: &str = "NEXNOTES_DATA_DIR";
@@ -154,6 +154,21 @@ pub fn note_trash(storage: State<'_, Storage>, id: String) -> Result<(), CmdErro
 #[tauri::command(async)]
 pub fn note_restore(storage: State<'_, Storage>, id: String) -> Result<(), CmdError> {
     Ok(notes::restore(&*db(&storage)?, &id)?)
+}
+
+/// Keeps the stored text before the editor rewrites it (M1 safety net).
+#[tauri::command(async)]
+pub fn note_snapshot(
+    storage: State<'_, Storage>,
+    id: String,
+    body: String,
+) -> Result<bool, CmdError> {
+    Ok(versions::snapshot(
+        &*db(&storage)?,
+        &id,
+        &body,
+        versions::REASON_PRE_EDITOR,
+    )?)
 }
 
 #[tauri::command(async)]

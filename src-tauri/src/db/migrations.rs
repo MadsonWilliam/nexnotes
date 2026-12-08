@@ -56,6 +56,19 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     ) STRICT;
     "#,
+    // v2 (M1): earlier versions of a note. First use: the original text of a note
+    // whose Markdown does not survive the editor unchanged, kept before it is overwritten.
+    // M2 builds the history screen on this table.
+    r#"
+    CREATE TABLE note_versions (
+        id         INTEGER PRIMARY KEY,
+        note_id    TEXT    NOT NULL REFERENCES notes (id) ON DELETE CASCADE,
+        body       TEXT    NOT NULL,
+        reason     TEXT    NOT NULL,
+        created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX note_versions_by_note ON note_versions (note_id, created_at DESC);
+    "#,
 ];
 
 pub const LATEST: i64 = MIGRATIONS.len() as i64;
@@ -123,11 +136,13 @@ mod tests {
         notes::create(&db, "antes da v2").unwrap();
         let mut c = db.conn();
 
-        let v2 = [MIGRATIONS[0], "CREATE TABLE extra (x TEXT) STRICT;"];
-        let copy = migrate_with(&mut c, dir.path(), &v2)
+        // A future app that knows one migration more than this one.
+        let mut next: Vec<&str> = MIGRATIONS.to_vec();
+        next.push("CREATE TABLE extra (x TEXT) STRICT;");
+        let copy = migrate_with(&mut c, dir.path(), &next)
             .unwrap()
             .expect("copy made");
-        assert_eq!(current_version(&c).unwrap(), 2);
+        assert_eq!(current_version(&c).unwrap(), LATEST + 1);
 
         let old = Connection::open(&copy).unwrap();
         let v: i64 = old
@@ -136,7 +151,7 @@ mod tests {
         let body: String = old
             .query_row("SELECT body FROM notes", [], |r| r.get(0))
             .unwrap();
-        assert_eq!((v, body.as_str()), (1, "antes da v2"));
+        assert_eq!((v, body.as_str()), (LATEST, "antes da v2"));
     }
 
     #[test]
@@ -146,12 +161,10 @@ mod tests {
         notes::create(&db, "não pode sumir").unwrap();
         let mut c = db.conn();
 
-        let broken = [
-            MIGRATIONS[0],
-            "CREATE TABLE ok_part (x TEXT); THIS IS NOT SQL;",
-        ];
+        let mut broken: Vec<&str> = MIGRATIONS.to_vec();
+        broken.push("CREATE TABLE ok_part (x TEXT); THIS IS NOT SQL;");
         assert!(migrate_with(&mut c, dir.path(), &broken).is_err());
-        assert_eq!(current_version(&c).unwrap(), 1, "version unchanged");
+        assert_eq!(current_version(&c).unwrap(), LATEST, "version unchanged");
         let partial: i64 = c
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE name = 'ok_part'",
