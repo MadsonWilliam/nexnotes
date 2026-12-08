@@ -23,6 +23,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import App, { countChars, overlayIsOpen } from "./App";
+import type { Editor as TiptapEditor } from "@tiptap/core";
+import { getMarkdown } from "./editor/markdown";
 import { DEFAULT_APPEARANCE } from "./theme/theme";
 import type { AppearanceApi } from "./theme/appearance";
 
@@ -51,6 +53,18 @@ function memDrafts(initial: Draft | null = null): DraftStore & { value: Draft | 
   return s;
 }
 
+type EditorEl = HTMLElement & { editor: TiptapEditor };
+const editorEl = () => screen.getByLabelText("Texto da nota") as EditorEl;
+/** What the note holds now, as Markdown (what would be saved). */
+const md = () => getMarkdown(editorEl().editor, null);
+/** Waits until the editor shows the note. */
+const waitMd = (text: string) => waitFor(() => expect(md()).toBe(text));
+/** Types by replacing the content through the real editor (fires onUpdate like typing). */
+const typeNote = (text: string) =>
+  act(() => {
+    editorEl().editor.commands.setContent(text, { contentType: "markdown", emitUpdate: true });
+  });
+
 const note = (id: string, body: string, rev = 1): Note => ({ id, title: body, body, pinned: false, rev, createdAt: 0, updatedAt: 0 });
 
 /** One timeline for saves and Rust commands, to prove ORDER (save before hide/quit). */
@@ -75,6 +89,10 @@ function fakeApi(last: Note | null = null, saveDelayMs = 0): NotesApi & { saved:
     save: vi.fn(async (_id: string, body: string, rev: number) => {
       await done(body);
       return { rev: rev + 1, title: body, updatedAt: 0 };
+    }),
+    snapshot: vi.fn(async (_id: string, body: string) => {
+      timeline.push(`snapshot:${body}`);
+      return true;
     }),
   };
 }
@@ -118,22 +136,21 @@ describe("App", () => {
   it("starts empty with a placeholder title when there are no notes", async () => {
     render(<App appearanceApi={fakeLook} api={fakeApi()} drafts={memDrafts()} />);
     expect(screen.getByText("Nova nota")).toBeTruthy();
-    await waitFor(() => expect((screen.getByLabelText("Texto da nota") as HTMLTextAreaElement).readOnly).toBe(false));
-    expect(screen.getByText("0 caracteres")).toBeTruthy();
+    await waitFor(() => expect(editorEl().editor.isEditable).toBe(true));
+    expect(screen.getByText(/0 caracteres/)).toBeTruthy();
   });
 
   it("opens on the last note", async () => {
     render(<App appearanceApi={fakeLook} api={fakeApi(note("a", "Última nota\ncorpo"))} drafts={memDrafts()} />);
     expect(await screen.findByText("Última nota")).toBeTruthy();
-    expect((screen.getByLabelText("Texto da nota") as HTMLTextAreaElement).value).toBe("Última nota\ncorpo");
+    await waitMd("Última nota\ncorpo");
   });
 
   it("uses the first line as the title and saves after typing", async () => {
     const api = fakeApi();
     render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
-    const area = screen.getByLabelText("Texto da nota") as HTMLTextAreaElement;
-    await waitFor(() => expect(area.readOnly).toBe(false));
-    fireEvent.change(area, { target: { value: "Primeira linha é título\nola tudo bem ?" } });
+    await waitFor(() => expect(editorEl().editor.isEditable).toBe(true));
+    typeNote("Primeira linha é título\nola tudo bem ?");
     expect(screen.getByText("Primeira linha é título")).toBeTruthy();
     await waitFor(() => expect(api.saved).toEqual(["Primeira linha é título\nola tudo bem ?"]));
     expect(await screen.findByText(/Salvo/)).toBeTruthy();
@@ -142,9 +159,9 @@ describe("App", () => {
   it("losing focus saves at once (no 300 ms wait)", async () => {
     const api = fakeApi(note("a", "x"));
     render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
-    const area = (await screen.findByDisplayValue("x")) as HTMLTextAreaElement;
+    await waitMd("x");
     vi.useFakeTimers();
-    fireEvent.change(area, { target: { value: "x editado" } });
+    typeNote("x editado");
     await act(async () => {
       focusHandler?.({ payload: false });
       await Promise.resolve();
@@ -157,8 +174,8 @@ describe("App", () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 50);
     render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
-    const area = await screen.findByDisplayValue("x");
-    fireEvent.change(area, { target: { value: "antes de esconder" } });
+    await waitMd("x");
+    typeNote("antes de esconder");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(timeline).toContain("invoke:hide_window"));
     const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
@@ -170,8 +187,8 @@ describe("App", () => {
     const api = fakeApi(note("a", "x"), 50);
     const drafts = memDrafts();
     render(<App appearanceApi={fakeLook} api={api} drafts={drafts} />);
-    const area = await screen.findByDisplayValue("x");
-    fireEvent.change(area, { target: { value: "antes de sair" } });
+    await waitMd("x");
+    typeNote("antes de sair");
     await act(async () => flushHandler?.());
     // Synchronously protected, before the slow save even started.
     expect(drafts.value?.body).toBe("antes de sair");
@@ -186,8 +203,8 @@ describe("App", () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 80);
     render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
-    const area = await screen.findByDisplayValue("x");
-    fireEvent.change(area, { target: { value: "lento" } });
+    await waitMd("x");
+    typeNote("lento");
     fireEvent.keyDown(window, { key: "Escape" });
     // User hits Alt+/ twice meanwhile: window hidden by Rust, then shown and focused again.
     await act(async () => focusHandler?.({ payload: true }));
@@ -200,7 +217,7 @@ describe("App", () => {
     const api = fakeApi(note("a", "velho"));
     const drafts = memDrafts({ noteId: "a", body: "texto que não salvou", at: 1 });
     render(<App appearanceApi={fakeLook} api={api} drafts={drafts} />);
-    expect(await screen.findByDisplayValue("texto que não salvou")).toBeTruthy();
+    await waitMd("texto que não salvou");
     expect(screen.getByText(/Recuperamos/)).toBeTruthy();
     await waitFor(() => expect(api.saved).toEqual(["texto que não salvou"]));
     expect(drafts.value).toBeNull();
@@ -213,8 +230,8 @@ describe("App", () => {
     });
     const drafts = memDrafts();
     render(<App appearanceApi={fakeLook} api={api} drafts={drafts} />);
-    const area = await screen.findByDisplayValue("x");
-    fireEvent.change(area, { target: { value: "não perder" } });
+    await waitMd("x");
+    typeNote("não perder");
     expect(await screen.findByText(/Não salvo/)).toBeTruthy();
     expect(drafts.value).toMatchObject({ noteId: "a", body: "não perder" });
   });
@@ -240,7 +257,7 @@ describe("App", () => {
   it("Esc does not hide the window while a dialog or menu is open", async () => {
     recordInvoke();
     render(<App appearanceApi={fakeLook} api={fakeApi(note("a", "x"))} drafts={memDrafts()} />);
-    await screen.findByDisplayValue("x");
+    await waitMd("x");
     const dlg = document.createElement("div");
     dlg.setAttribute("role", "dialog");
     document.body.appendChild(dlg);
@@ -252,12 +269,55 @@ describe("App", () => {
     expect(overlayIsOpen()).toBe(false);
   });
 
+  // M1 bug (found by the e2e): after Alt + /, typing went nowhere.
+  it("the keyboard is in the editor when the app opens and when the window comes back", async () => {
+    render(<App appearanceApi={fakeLook} api={fakeApi(note("a", "x"))} drafts={memDrafts()} />);
+    await waitMd("x");
+    await waitFor(() => expect(document.activeElement).toBe(editorEl()));
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).not.toBe(editorEl());
+    await act(async () => focusHandler?.({ payload: true }));
+    expect(document.activeElement).toBe(editorEl()); // at once, no animation frame
+  });
+
+  // M1: opening a note in the editor must never write anything.
+  it("only opening a note writes nothing, even one the editor would rewrite", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "preço 5*3 e a_b"));
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
+    await waitFor(() => expect(editorEl().editor.getText()).toContain("5*3"));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(api.saved).toEqual([]);
+    expect(timeline.filter((t) => t.startsWith("snapshot"))).toEqual([]);
+  });
+
+  // M1 safety net, end to end in the screen.
+  it("editing a note the editor rewrites keeps the stored original first", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "preço 5*3"));
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
+    await waitFor(() => expect(editorEl().editor.getText()).toContain("5*3"));
+    typeNote("preço 5*3 editado");
+    await waitFor(() => expect(api.saved).toHaveLength(1));
+    expect(timeline.filter((t) => !t.startsWith("invoke:"))).toEqual(["snapshot:preço 5*3", "saved:preço 5\\*3 editado"]);
+  });
+
+  it("a note the editor keeps identical takes no safety copy", async () => {
+    recordInvoke();
+    const api = fakeApi(note("a", "Simples\n\n- [ ] tarefa"));
+    render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
+    await waitMd("Simples\n\n- [ ] tarefa");
+    typeNote("Simples\n\n- [x] tarefa");
+    await waitFor(() => expect(api.saved).toEqual(["Simples\n\n- [x] tarefa"]));
+    expect(timeline.filter((t) => t.startsWith("snapshot"))).toEqual([]);
+  });
+
   it("close button saves, then hides (never quits)", async () => {
     recordInvoke();
     const api = fakeApi(note("a", "x"), 50);
     render(<App appearanceApi={fakeLook} api={api} drafts={memDrafts()} />);
-    const area = await screen.findByDisplayValue("x");
-    fireEvent.change(area, { target: { value: "pelo X" } });
+    await waitMd("x");
+    typeNote("pelo X");
     fireEvent.click(screen.getByLabelText("Esconder (Esc)"));
     await waitFor(() => expect(timeline).toContain("invoke:hide_window"));
     const tl = timeline.filter((t) => t !== "invoke:hotkey_status");

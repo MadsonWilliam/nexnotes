@@ -11,6 +11,9 @@ import { useAppearance } from "./theme/useAppearance";
 import type { AppearanceApi } from "./theme/appearance";
 import { appearanceApi as defaultAppearanceApi } from "./theme/appearance";
 import { IconButton } from "./ui/controls";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Editor } from "@tiptap/core";
+import { focusEditorNow, NoteEditor, type EditorStats } from "./editor/NoteEditor";
 
 // Loaded only when opened: keeps them (and Radix Dialog/Select) out of memory while the
 // window sits hidden all day (performance budget, D-020).
@@ -20,7 +23,9 @@ import { Menu } from "./ui/overlays";
 
 /** A dialog, menu or select list is open: Esc belongs to it, not to "hide the window". */
 export function overlayIsOpen(doc: Document = document): boolean {
-  return doc.querySelector('[role="dialog"], [data-radix-popper-content-wrapper]') !== null;
+  // [data-nn-popup]: the "/" menu (closes itself on Esc). The formatting bar is not
+  // counted: it is only visible while text is selected and Esc should still hide.
+  return doc.querySelector('[role="dialog"], [data-radix-popper-content-wrapper], .nn-popup-host') !== null;
 }
 
 const FLUSH_EVENT = "nexnotes://flush";
@@ -68,11 +73,17 @@ export default function App({ api = notesApi, drafts: draftsProp, appearanceApi 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [showcaseOpen, setShowcaseOpen] = useState(false);
   const [text, setText] = useState("");
+  /** Markdown handed to the editor when a note is (re)loaded. */
+  const [loaded, setLoaded] = useState<{ key: string; markdown: string; storedBody: string | null } | null>(null);
+  const [stats, setStats] = useState<EditorStats>({ chars: 0, words: 0 });
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
   const [notices, setNotices] = useState<string[]>([]);
   const [hotkey, setHotkey] = useState<HotkeyStatus | null>(null);
-  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<Editor | null>(null);
+  const onEditor = useCallback((e: Editor | null) => {
+    editorRef.current = e;
+  }, []);
 
   const saver = useMemo(
     () =>
@@ -92,8 +103,11 @@ export default function App({ api = notesApi, drafts: draftsProp, appearanceApi 
       if (!alive) return;
       saver.load(s.note, s.detachedNoteId);
       setText(s.text);
+      setLoaded({ key: s.note?.id ?? s.detachedNoteId ?? "nova", markdown: s.text, storedBody: s.recovered ? null : (s.note?.body ?? null) });
       setNotices((n) => [...n, ...s.notices]);
       if (s.recovered) {
+        // The recovered text replaces what is stored: keep the stored text first.
+        if (s.note) saver.preserveOriginal(s.note.body);
         saver.change(s.text);
         void saver.flush();
       }
@@ -143,7 +157,8 @@ export default function App({ api = notesApi, drafts: draftsProp, appearanceApi 
       .onFocusChanged(({ payload: focused }) => {
         if (focused) {
           showSeq.current++;
-          areaRef.current?.focus();
+          const ed = editorRef.current;
+          if (ed && !ed.view.hasFocus()) focusEditorNow(ed);
         } else {
           void saver.flush();
         }
@@ -238,19 +253,29 @@ export default function App({ api = notesApi, drafts: draftsProp, appearanceApi 
           </button>
         </div>
       ))}
-      <textarea
-        ref={areaRef}
-        className="editor"
-        aria-label="Texto da nota"
-        placeholder={ready ? "Comece a escrever… a primeira linha é o título." : "Abrindo…"}
-        value={text}
-        onChange={(e) => onChange(e.target.value)}
-        readOnly={!ready}
-        autoFocus
-        spellCheck
-      />
+      {loaded ? (
+        <NoteEditor
+          noteKey={loaded.key}
+          markdown={loaded.markdown}
+          editable={ready}
+          onChange={onChange}
+          onLoaded={(identical) => {
+            // M1 safety net: the editor would rewrite this stored text: keep it first.
+            if (!identical && loaded.storedBody !== null) saver.preserveOriginal(loaded.storedBody);
+          }}
+          onStats={setStats}
+          onOpenLink={(href) => void openUrl(href).catch(() => setNotices((n) => [...n, `Não foi possível abrir ${href}.`]))}
+          onEditor={onEditor}
+        />
+      ) : (
+        <div className="nn-editor-wrap" aria-busy="true">
+          <p className="nn-editor nn-muted">Abrindo…</p>
+        </div>
+      )}
       <footer className="foot">
-        <span>{countChars(text)} caracteres</span>
+        <span>
+          {stats.chars} caracteres · {stats.words} palavras
+        </span>
         {label && (
           <span className={`save save-${status.kind}`} role="status" aria-live="polite">
             {" · "}

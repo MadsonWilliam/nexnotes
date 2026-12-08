@@ -47,12 +47,14 @@ export class AutoSaver {
   private retryIndex = 0;
   private failing = false;
   private draftOk = true;
+  /** Stored text to keep as a version before this note is first overwritten (M1). */
+  private keepOriginal: string | null = null;
   private chain: Promise<void> = Promise.resolve();
   private readonly delayMs: number;
   private readonly now: () => number;
 
   constructor(
-    private readonly api: Pick<NotesApi, "create" | "save" | "open">,
+    private readonly api: Pick<NotesApi, "create" | "save" | "open" | "snapshot">,
     private readonly opts: AutoSaverOptions,
   ) {
     this.delayMs = opts.delayMs ?? 300;
@@ -78,7 +80,17 @@ export class AutoSaver {
     this.inflight = null;
     this.failing = false;
     this.retryIndex = 0;
+    this.keepOriginal = null;
     this.emit({ kind: "idle" });
+  }
+
+  /**
+   * The editor would change this note's stored text (Markdown it cannot keep
+   * byte for byte): copy the stored text to the note's versions before the
+   * first save overwrites it. Nothing is written until the user edits.
+   */
+  preserveOriginal(storedBody: string): void {
+    if (this.id !== null || this.detachedId !== null) this.keepOriginal = storedBody;
   }
 
   change(text: string): void {
@@ -147,6 +159,11 @@ export class AutoSaver {
         this.rev = n.rev;
         this.opts.onNoteCreated?.(n);
       } else {
+        if (this.keepOriginal !== null) {
+          // Must succeed before the overwrite; a failure goes to the retry path.
+          await this.api.snapshot(this.id, this.keepOriginal);
+          this.keepOriginal = null;
+        }
         const s = await this.api.save(this.id, text, this.rev);
         this.rev = s.rev;
       }
@@ -170,6 +187,7 @@ export class AutoSaver {
         // Never overwrite what is stored: our text becomes a new note.
         this.id = null;
         this.detachedId = null;
+        this.keepOriginal = null; // the stored note is not touched, nothing to keep
         this.rev = 0;
         this.lastSaved = "";
         this.opts.onDiverted?.(errorMessage(e));

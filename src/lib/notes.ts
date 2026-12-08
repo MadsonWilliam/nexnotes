@@ -36,6 +36,8 @@ export type NotesApi = {
   open(id: string): Promise<Note>;
   create(body: string): Promise<Note>;
   save(id: string, body: string, rev: number): Promise<Saved>;
+  /** Keeps `body` as an earlier version of the note (idempotent). */
+  snapshot(id: string, body: string): Promise<boolean>;
 };
 
 export const notesApi: NotesApi = {
@@ -43,6 +45,7 @@ export const notesApi: NotesApi = {
   open: (id) => invoke<Note>("note_open", { id }),
   create: (body) => invoke<Note>("note_create", { body }),
   save: (id, body, rev) => invoke<Saved>("note_save", { id, body, rev }),
+  snapshot: (id, body) => invoke<boolean>("note_snapshot", { id, body }),
 };
 
 export function flushDone(): Promise<void> {

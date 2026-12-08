@@ -61,6 +61,11 @@ function fakeApi() {
       if (!row) throw { code: "not_found", message: "nota não encontrada" };
       return note(id, row.body, row.rev);
     }),
+    snapshot: vi.fn(async (id: string, body: string): Promise<boolean> => {
+      calls.push(`snapshot:${id}:${body}`);
+      if (fail) throw fail;
+      return true;
+    }),
   };
   return {
     api,
@@ -352,6 +357,48 @@ describe("AutoSaver", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(diverted).toHaveBeenCalled();
     expect([...f.db.values()].map((r) => r.body)).toEqual(["texto"]);
+  });
+
+  // M1 safety net: the editor would rewrite the stored text; keep it first.
+  it("keeps the stored original as a version BEFORE the first overwrite, once", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "5*3", rev: 1 });
+    const s = new AutoSaver(f.api, { drafts: memDrafts() });
+    s.load(note("a", "5*3"));
+    s.preserveOriginal("5*3");
+    s.change("5\\*3 e mais");
+    await vi.advanceTimersByTimeAsync(300);
+    s.change("5\\*3 e mais ainda");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(f.calls).toEqual(["snapshot:a:5*3", "save:a:5\\*3 e mais:1", "save:a:5\\*3 e mais ainda:2"]);
+  });
+
+  it("if keeping the original fails, the note is NOT overwritten (retried later)", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "original", rev: 1 });
+    const drafts = memDrafts();
+    const s = new AutoSaver(f.api, { drafts });
+    s.load(note("a", "original"));
+    s.preserveOriginal("original");
+    f.api.snapshot.mockRejectedValueOnce({ code: "io", message: "disco cheio" });
+    s.change("novo");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(f.db.get("a")?.body).toBe("original");
+    expect(drafts.value?.body).toBe("novo"); // the new text is safe in the draft
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.api.snapshot).toHaveBeenCalledTimes(2); // failed once, retried
+    expect(f.db.get("a")?.body).toBe("novo");
+  });
+
+  it("only loading a note never writes anything", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "x", rev: 1 });
+    const s = new AutoSaver(f.api, { drafts: memDrafts() });
+    s.load(note("a", "x"));
+    s.preserveOriginal("x");
+    await vi.advanceTimersByTimeAsync(5000);
+    await s.flush();
+    expect(f.calls).toEqual([]);
   });
 
   it("load() discards the old note's timers", async () => {
