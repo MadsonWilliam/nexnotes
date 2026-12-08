@@ -471,6 +471,198 @@ mark {
   width: 220px;
 }
 
+/* ---------- Palettes: search (Ctrl+P) and commands (Ctrl+K) ---------- */
+
+.nn-palette {
+  position: fixed;
+  top: 44px;
+  left: 10px;
+  right: 10px;
+  max-height: calc(100% - 64px);
+  display: flex;
+  flex-direction: column;
+  background: var(--nn-surface);
+  border: 1px solid var(--nn-line);
+  border-radius: var(--nn-radius);
+  box-shadow: var(--nn-shadow);
+  color: var(--nn-text);
+  overflow: hidden;
+  z-index: 50;
+}
+
+.nn-palette-input {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--nn-line);
+  background: transparent;
+  color: var(--nn-text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.nn-palette-input::placeholder {
+  color: var(--nn-muted);
+}
+
+.nn-palette-list {
+  overflow-y: auto;
+  padding: 4px;
+  flex: 1;
+}
+
+.nn-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.nn-palette-item.is-active {
+  background: var(--nn-accent-soft);
+}
+
+.nn-palette-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nn-palette-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nn-palette-sub {
+  font-size: 12px;
+  color: var(--nn-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nn-palette-sub mark {
+  color: var(--nn-text);
+}
+
+.nn-palette-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+
+.nn-palette-item.is-active .nn-palette-actions,
+.nn-palette-item:hover .nn-palette-actions {
+  opacity: 1;
+}
+
+.nn-palette-empty {
+  padding: 18px 12px;
+  color: var(--nn-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.nn-palette-foot {
+  padding: 6px 10px;
+  border-top: 1px solid var(--nn-line);
+  font-size: 11.5px;
+  color: var(--nn-muted);
+}
+
+/* ---------- Lists in dialogs: Trash, history ---------- */
+
+.nn-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid var(--nn-line);
+  border-radius: 8px;
+}
+
+.nn-row-pick {
+  cursor: pointer;
+}
+
+.nn-row-pick.is-active {
+  border-color: var(--nn-accent);
+  background: var(--nn-accent-soft);
+}
+
+.nn-row-main {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nn-row-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nn-row-sub {
+  font-size: 12px;
+  color: var(--nn-muted);
+}
+
+.nn-row-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.nn-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nn-history .nn-rows {
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.nn-history-preview {
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--nn-code);
+  font-family: var(--nn-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* "/" menu */
 .nn-popup-host {
   position: fixed;

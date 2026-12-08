@@ -414,6 +414,28 @@ describe("AutoSaver", () => {
     expect(f.calls).toEqual([]);
   });
 
+  // M2: switching notes is only allowed when this is true.
+  it("isSettled: only when everything typed is really stored", async () => {
+    const f = fakeApi();
+    f.db.set("a", { body: "x", rev: 1 });
+    const s = new AutoSaver(f.api, { drafts: memDrafts() });
+    s.load(note("a", "x"));
+    expect(s.isSettled()).toBe(true);
+    s.change("y");
+    expect(s.isSettled()).toBe(false); // pending
+    await s.flush();
+    expect(s.isSettled()).toBe(true);
+    expect(s.currentRev).toBe(2);
+    f.failWith(IO_ERROR);
+    s.change("z");
+    await s.flush();
+    expect(s.isSettled()).toBe(false); // failing: text only in the draft
+    f.failWith(null);
+    s.preserveOriginal("x");
+    await vi.advanceTimersByTimeAsync(1000); // retry saves z
+    expect(s.isSettled()).toBe(true);
+  });
+
   it("load() discards the old note's timers", async () => {
     const f = fakeApi();
     const s = new AutoSaver(f.api, { drafts: memDrafts() });
