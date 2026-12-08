@@ -65,6 +65,7 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-053 | 2026-12-08 | Tabelas continuam fora do editor (adiadas do M2) | A bateria de ida e volta com a extensão Beta perde spoiler e link dentro da célula. Vale o aviso e o original guardado (D-048); reavaliar a cada versão do Tiptap |
 | D-054 | 2026-12-08 | Toda troca de nota (abrir, nova, duplicar, voltar/avançar, Lixeira, restaurar versão) é exclusiva: o editor fica somente leitura até a próxima nota abrir, e a nota atual só sai depois de salva | Achado Alto da revisão independente do M2: texto digitado no meio da troca poderia ir para a nota errada ou se perder |
 | D-055 | 2026-12-08 | Tags são `#palavra` escritas no texto (letras, números, `_`, `-`; ao menos uma letra; até 64 caracteres), fora de código, de títulos Markdown e de `\#`; guardadas na mesma transação da gravação | Sem tela de tags para manter: a tag é o próprio texto. Mesma transação: tag nunca fica fora de sincronia com a nota |
+| D-056 | 2026-12-08 | **Decidido pelo dono:** M2 aceito com a memória escondida no limite: mediana 111,9 MB (meta ≤ 112 MB, D-051), com 3 de 7 medições em ~114 MB | Variação entre medições vem dos processos do WebView2, sem mudança no app. O modo econômico completo (M3) é o próximo corte |
 | D-021 | 2026-12-08 | Se o atalho estiver ocupado (ex.: Raycast no Alt + /), o app abre a janela mostrando o motivo, em vez de falhar em silêncio | Sem atalho o app ficaria invisível. O dono usa o Raycast hoje com o mesmo atalho |
 
 ## Em aberto (preciso do dono)

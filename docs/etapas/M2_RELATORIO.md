@@ -12,7 +12,7 @@
 | 4 | Restaurar uma versão nunca perde o texto atual | ✅ Texto atual vira versão "antes de restaurar" na mesma transação; teste de tela confere a ordem |
 | 5 | Tudo só com teclado | ✅ Ctrl+N/P/K/D/[/], Ctrl+Shift+P (também na linha da busca), Ctrl+Delete na busca, setas/Enter/Esc nas listas |
 | 6 | Revisão independente com achados reais corrigidos | ✅ 2 Altos, 3 Médios e os Baixos listados abaixo, cada um com teste |
-| 7 | Memória escondida ≤ 112 MB | ⚠️ Mediana **111,9 MB** em 7 medições, mas 3 delas deram ~114 MB (ver Desempenho) |
+| 7 | Memória escondida ≤ 112 MB | ✅ Mediana **111,9 MB** em 7 medições; 3 delas deram ~114 MB, aceito pelo dono (D-056) |
 
 ## O que foi feito
 
@@ -75,11 +75,11 @@ As medições se dividem em dois grupos (~110,8 e ~114 MB) sem mudança no app e
 
 ## Decisões
 
-D-052 (retenção e relógio), D-053 (tabelas adiadas), D-054 (troca exclusiva), D-055 (tags).
+D-052 (retenção e relógio), D-053 (tabelas adiadas), D-054 (troca exclusiva), D-055 (tags), D-056 (memória aceita pelo dono).
 
 ## Precisa do dono
 
-1. **Memória:** mediana dentro da meta (111,9 MB), mas 3 de 7 medições passaram (~114 MB). Aceitar assim ou eu procuro o que cortar antes do merge.
+1. ~~Memória~~: o dono aceitou assim (D-056).
 2. **Ok para o merge** (risco Alto).
 
 ## Análise do executor
