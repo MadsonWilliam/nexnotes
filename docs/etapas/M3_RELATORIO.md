@@ -1,6 +1,6 @@
 # Relatório — M3 Personalização
 
-**Status:** Concluído. e2e 7/7 no executável 0.6.0. Aguarda o ok do dono para o merge (risco Alto, D-057).
+**Status:** Entregue (0.6.0). e2e 7/7, ok do dono e CI verde; merge no PR #9.
 
 ## Critérios de aceite
 
