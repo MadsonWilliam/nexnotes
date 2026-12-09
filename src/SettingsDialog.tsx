@@ -8,6 +8,8 @@ import { ACTIONS, comboFromEvent, conflict, DEFAULT_KEYMAP, formatCombo, type Ac
 import { ECONOMY_MINUTES } from "./lib/prefs";
 import type { DataApi } from "./lib/data";
 import { DataSection } from "./DataSection";
+import type { Available, UpdateApi } from "./lib/update";
+import { errorMessage } from "./lib/notes";
 
 export type SettingsTab = "appearance" | "window" | "shortcuts" | "editor" | "system" | "data";
 
@@ -31,6 +33,8 @@ export function SettingsDialog({
   data,
   onRestore,
   onImported,
+  updateApi,
+  onUpdateFound,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -41,6 +45,8 @@ export function SettingsDialog({
   data: DataApi;
   onRestore: (name: string) => Promise<void>;
   onImported: (count: number) => void;
+  updateApi: UpdateApi;
+  onUpdateFound: (u: Available) => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   /** A shortcut is being recorded: Esc cancels it instead of closing Settings (review M3-5). */
@@ -90,7 +96,7 @@ export function SettingsDialog({
         {tab === "window" && <WindowSection prefs={prefs} />}
         {tab === "shortcuts" && <ShortcutsSection prefs={prefs} onRecording={(r) => (recording.current = r)} />}
         {tab === "editor" && <EditorSection prefs={prefs} />}
-        {tab === "system" && <SystemSection prefs={prefs} />}
+        {tab === "system" && <SystemSection prefs={prefs} updateApi={updateApi} onUpdateFound={onUpdateFound} />}
         {tab === "data" && <DataSection api={data} onRestore={onRestore} onImported={onImported} onOpenDataDir={prefs.openDataDir} />}
         {prefs.error && (
           <p className="nn-hint nn-hint-warn" role="alert">
@@ -328,9 +334,26 @@ function EditorSection({ prefs }: { prefs: UsePrefs }) {
 
 const MINUTES = ECONOMY_MINUTES.map((m) => ({ value: String(m), label: m === 60 ? "1 hora" : `${m} minutos` }));
 
-function SystemSection({ prefs }: { prefs: UsePrefs }) {
+function SystemSection({ prefs, updateApi, onUpdateFound }: { prefs: UsePrefs; updateApi: UpdateApi; onUpdateFound: (u: Available) => void }) {
   const n = prefs.native;
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   if (!n) return <Unavailable />;
+  const check = async () => {
+    setChecking(true);
+    setResult(null);
+    try {
+      const u = await updateApi.check();
+      if (u) {
+        onUpdateFound(u);
+        setResult({ ok: true, text: `Versão ${u.version} disponível. Use "Atualizar agora" no aviso.` });
+      } else setResult({ ok: true, text: "Você já está na versão mais nova." });
+    } catch (e) {
+      setResult({ ok: false, text: `Não foi possível procurar: ${errorMessage(e)}` });
+    } finally {
+      setChecking(false);
+    }
+  };
   return (
     <>
       <Switch label="Iniciar com o Windows" checked={n.system.autostart} onChange={(autostart) => prefs.setSystem({ autostart })} />
@@ -352,6 +375,22 @@ function SystemSection({ prefs }: { prefs: UsePrefs }) {
           options={MINUTES}
           onChange={(v) => prefs.setSystem({ economyMinutes: Number(v) })}
         />
+      )}
+      <Switch
+        label="Procurar atualização uma vez por dia"
+        hint="Pergunta ao GitHub qual é a versão mais nova. Nenhum dado das notas sai do PC; só instala quando você clicar."
+        checked={n.system.updateCheck}
+        onChange={(updateCheck) => prefs.setSystem({ updateCheck })}
+      />
+      <div className="nn-row">
+        <Button disabled={checking} onClick={() => void check()}>
+          {checking ? "Procurando…" : "Procurar atualização"}
+        </Button>
+      </div>
+      {result && (
+        <p className={`nn-hint ${result.ok ? "" : "nn-hint-warn"}`} role={result.ok ? "status" : "alert"}>
+          {result.text}
+        </p>
       )}
       <p className="nn-hint">Backups, exportar e importar ficam em Dados.</p>
     </>

@@ -113,7 +113,7 @@ afterEach(() => {
 });
 
 /** Reads the screen does on its own at startup (shortcut status, settings, waiting actions). */
-const STARTUP_READS = new Set(["invoke:hotkey_status", "invoke:setting_get", "invoke:prefs_get", "invoke:pending_action_take"]);
+const STARTUP_READS = new Set(["invoke:hotkey_status", "invoke:setting_get", "invoke:prefs_get", "invoke:pending_action_take", "invoke:update_pending"]);
 
 describe("shouldHideOnKey", () => {
   it("hides on a plain Escape", () => {

@@ -23,6 +23,8 @@ Tudo o que existe fora do código. Só **nomes** de variáveis, nunca valores.
 |---|---|
 | `NEXNOTES_HOTKEY` | Só para desenvolvimento e medição: troca o atalho global (ex.: `Ctrl+Shift+/`) |
 | `NEXNOTES_DATA_DIR` | Só para testes: usa outra pasta de dados, para nunca tocar nas notas do dono |
+| `NEXNOTES_ECONOMY_SECONDS` | Só para testes (com `NEXNOTES_DATA_DIR`): modo econômico depois de N segundos (M3) |
+| `TAURI_SIGNING_PRIVATE_KEY` | Segredo do GitHub Actions (só no `release.yml`): chave que assina os pacotes de atualização (D-071). Cópia local fora do repositório em `%USERPROFILE%\.nexnotes-keys\` |
 
 ## Arquivos de dados (E02)
 
@@ -39,4 +41,7 @@ Tudo o que existe fora do código. Só **nomes** de variáveis, nunca valores.
 
 - Repositório: https://github.com/MadsonWilliam/nexnotes (público, D-024), criado em 2026-12-08.
 - CI: `.github/workflows/ci.yml`, na PR para `main`, em push na `main` e manual. Mudança só de docs não roda o build.
-- Distribuição (M5): releases do GitHub com o `.exe` e winget (D-023). Sem certificado de assinatura.
+- Release (M5): `.github/workflows/release.yml`, disparado por tag `v*`; cria a release como rascunho com o `.exe`, o `.sig` e o `latest.json` (D-075).
+- Atualização: o app lê `https://github.com/MadsonWilliam/nexnotes/releases/latest/download/latest.json` (só releases publicadas).
+- winget: `MadsonWilliam.NexNotes`, apelido `nexnotes` (D-072); manifesto gerado por `scripts/winget-manifest.ps1`.
+- Distribuição: releases do GitHub com o `.exe` e winget (D-023). Sem certificado de assinatura.

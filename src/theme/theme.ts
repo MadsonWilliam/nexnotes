@@ -118,7 +118,8 @@ export function buildTokens(a: Appearance, dark: boolean): Tokens {
     "--nn-accent-text": toHex(text.color),
     "--nn-on-accent": onColor(ui.color),
     "--nn-accent-soft": rgba(ui.color, dark ? 0.18 : 0.12),
-    "--nn-focus": rgba(ui.color, 0.55),
+    // Opaque: the focus ring needs 3:1 against the background (review A2).
+    "--nn-focus": toHex(ui.color),
     "--nn-mark": p.markAlpha < 1 ? rgba(rgb(p.mark), p.markAlpha) : p.mark,
     "--nn-code-str": p.str,
     "--nn-code-kw": p.kw,

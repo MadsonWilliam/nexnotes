@@ -145,7 +145,12 @@ export function SearchDialog({
         <>
           <span className="nn-palette-main">
             <span className="nn-palette-title">
-              {r.pinned && <Icon name="pin" size={12} />}
+              {r.pinned && (
+                <>
+                  <Icon name="pin" size={12} />
+                  <span className="nn-sr-only">Fixada: </span>
+                </>
+              )}
               {r.title}
               {r.current && <span className="nn-muted"> · aberta</span>}
             </span>
@@ -155,10 +160,13 @@ export function SearchDialog({
               </span>
             )}
           </span>
-          <span className="nn-palette-actions">
+          {/* Mouse shortcuts only: the keyboard has Ctrl+Shift+P and Ctrl+Delete, and buttons
+              inside an option would be read as part of its name (review A1). */}
+          <span className="nn-palette-actions" aria-hidden="true">
             <button
               type="button"
               className="nn-icon-btn"
+              tabIndex={-1}
               aria-label={r.pinned ? "Desafixar" : "Fixar"}
               title={`${r.pinned ? "Desafixar" : "Fixar"} (Ctrl+Shift+P)`}
               onClick={(e) => {
@@ -171,6 +179,7 @@ export function SearchDialog({
             <button
               type="button"
               className="nn-icon-btn"
+              tabIndex={-1}
               aria-label="Mandar para a Lixeira"
               title="Mandar para a Lixeira (Ctrl+Delete)"
               onClick={(e) => {

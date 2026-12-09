@@ -1261,3 +1261,28 @@ mark {
     transition: none;
   }
 }
+
+/* Update available (M5) */
+.notice-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Accessibility (M5 review) */
+/* The active row needs more than a faint tint to be seen (1.4.11). */
+.nn-palette-item.is-active,
+.nn-menu-item[data-highlighted] {
+  box-shadow: inset 3px 0 0 var(--nn-accent);
+}
+
+.notice-close {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.notices:empty {
+  display: none;
+}

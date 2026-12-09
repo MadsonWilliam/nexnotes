@@ -4,6 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [1.0.0] - 2026-12-09
+
+### Adicionado
+- Atualização automática: o app procura uma versão nova uma vez por dia (desligável) e só instala com o seu clique; o pacote precisa da assinatura do projeto.
+- "Procurar atualização" em Configurações > Sistema.
+- Instalação pelo winget (`winget install nexnotes`) e README de instalação.
+- Zoom da janela com Ctrl + e Ctrl −.
+
+### Corrigido
+- Acessibilidade: foco visível em todos os temas, linha ativa das listas mais clara, avisos anunciados pelo leitor de tela, botões das linhas da busca fora da ordem do Tab, nota fixada anunciada.
+
 ## [0.7.0] - 2026-12-09
 
 ### Adicionado

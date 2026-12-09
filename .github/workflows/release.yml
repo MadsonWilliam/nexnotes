@@ -1,0 +1,100 @@
+name: Release
+
+# M5: a tag v1.2.3 (only the owner pushes tags) builds the installer, signs the
+# update package with our own key (D-071) and creates a DRAFT release with the
+# .exe, its .sig and latest.json. The owner reviews and publishes it; only a
+# published release is seen by the app's update check (releases/latest).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+# Third-party actions are pinned by commit (the signing key reaches this job).
+env:
+  REF: ${{ github.ref_name }}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+
+      # No dependency install scripts in the job that signs.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Tag matches the app version (all three files)
+        shell: pwsh
+        run: |
+          if ($env:REF -notmatch '^v\d+\.\d+\.\d+$') { throw "Tag must look like v1.2.3" }
+          $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $cargo = ([regex]::Match((Get-Content src-tauri/Cargo.toml -Raw), '(?m)^version = "([^"]+)"')).Groups[1].Value
+          foreach ($v in $conf, $pkg, $cargo) { if ("v$v" -ne $env:REF) { throw "Tag $env:REF but a file says $v" } }
+
+      - name: Same checks as CI
+        run: pnpm check
+
+      - name: Rust format, clippy and tests
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Release notes from CHANGELOG
+        id: notes
+        shell: pwsh
+        run: |
+          $v = $env:REF.TrimStart('v')
+          $text = Get-Content CHANGELOG.md -Raw
+          $m = [regex]::Match($text, "(?ms)^## \[$([regex]::Escape($v))\][^\n]*\n(.*?)(?=^## \[|\z)")
+          $body = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "NexNotes $v" }
+          $body += "`n`nInstalar: ``winget install nexnotes`` ou o ``.exe`` abaixo. Sem certificado do Windows (D-023): o SmartScreen pode avisar; clique em 'Mais informações' > 'Executar assim mesmo'."
+          $eof = "NOTES_" + [guid]::NewGuid().ToString('N')
+          "body<<$eof`n$body`n$eof" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - name: Build, sign the update and create the draft release
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: NexNotes ${{ github.ref_name }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
+          prerelease: false
+          # Update artifacts only here: local builds and PR CI need no private key.
+          args: '--config {"bundle":{"createUpdaterArtifacts":true}}'
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+      - name: Installer size budget (<= 10 MB)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $mb = [math]::Round($exe.Length / 1MB, 2)
+          "Installer: $($exe.Name) = $mb MB" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($mb -gt 10) { throw "Installer above the 10 MB budget" }
