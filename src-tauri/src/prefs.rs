@@ -62,6 +62,8 @@ pub struct SystemPrefs {
     /// Close the screen after `economy_minutes` hidden (D-011).
     pub economy: bool,
     pub economy_minutes: u32,
+    /// Check for updates once a day (D-070: on by default).
+    pub update_check: bool,
 }
 
 impl Default for SystemPrefs {
@@ -70,6 +72,7 @@ impl Default for SystemPrefs {
             autostart: true,
             economy: false,
             economy_minutes: 15,
+            update_check: true,
         }
     }
 }

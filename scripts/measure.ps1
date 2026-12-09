@@ -18,6 +18,8 @@ param(
   # Economy mode (M3) in test mode: the screen is closed 3 s after starting hidden.
   # Measures memory after that and, without -MemoryOnly, the time to reopen it.
   [switch]$Economy,
+  # Fill the test database with this many notes first (BLUEPRINT 6: open memory with 1 000 notes).
+  [int]$Notes = 0,
   # Experiment only: extra WebView2 browser arguments via the runtime's env var.
   [string]$WebViewArgs = ''
 )
@@ -96,6 +98,19 @@ if (Get-Process nexnotes -ErrorAction SilentlyContinue) { throw "NexNotes já es
 # Own data folder: measuring must never open (or force-kill on top of) the owner's notes.
 $dataDir = Join-Path $PSScriptRoot ("..\__e2e_tmp__\measure-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $dataDir | Out-Null
+if ($Notes -gt 0) {
+  # The app creates the schema; then the test database gets the notes.
+  $env:NEXNOTES_DATA_DIR = $dataDir; $env:NEXNOTES_HOTKEY = 'Ctrl+Shift+/'
+  $seed = Start-Process $Exe -PassThru
+  $w = [Diagnostics.Stopwatch]::StartNew()
+  while ([NN]::Find($seed.Id, 'NexNotes') -eq [IntPtr]::Zero -and $w.ElapsedMilliseconds -lt 10000) { Start-Sleep -Milliseconds 50 }
+  Start-Sleep -Seconds 2
+  Start-Process $Exe -ArgumentList '--quit' -Wait
+  if (-not $seed.WaitForExit(8000)) { Stop-Process -Id $seed.Id -Force }
+  Remove-Item Env:NEXNOTES_HOTKEY, Env:NEXNOTES_DATA_DIR
+  & python -I (Join-Path $PSScriptRoot 'seed-notes.py') (Join-Path $dataDir 'nexnotes.db') $Notes
+  if ($LASTEXITCODE -ne 0) { throw "não foi possível criar as notas de teste" }
+}
 $env:NEXNOTES_DATA_DIR = $dataDir
 $env:NEXNOTES_HOTKEY = 'Ctrl+Shift+/'
 if ($Economy) { $env:NEXNOTES_ECONOMY_SECONDS = '3' }

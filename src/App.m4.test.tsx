@@ -73,7 +73,7 @@ function backend(opts: { failSaves?: boolean } = {}) {
 const NATIVE: NativePrefs = {
   hotkeys: { global: "Alt+/", capture: null },
   window: { alwaysOnTop: true, hideOnBlur: false },
-  system: { autostart: true, economy: false, economyMinutes: 15 },
+  system: { autostart: true, economy: false, economyMinutes: 15, updateCheck: true },
   global: { shortcut: "Alt+/", error: null },
   capture: null,
   overrideGlobal: null,

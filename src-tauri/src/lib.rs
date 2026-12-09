@@ -5,6 +5,7 @@ mod db;
 mod hotkey;
 mod prefs;
 mod shell;
+mod updater;
 mod window;
 
 use tauri::{
@@ -130,6 +131,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Folder and file pickers for backup, export and import (M4), opened from Rust only.
         .plugin(tauri_plugin_dialog::init())
+        // Updates from our GitHub releases, signed with our own key (M5, D-071).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::Updates::default())
         .manage(commands::QuitGate::default())
         .manage(data::Backups::default())
         .invoke_handler(tauri::generate_handler![
@@ -171,6 +175,9 @@ pub fn run() {
             data::backup_restore,
             data::export_all,
             data::import_notes,
+            updater::update_check,
+            updater::update_pending,
+            updater::update_install,
         ])
         .setup(|app| {
             // Reaching setup means we are the first instance: with `--quit` and no
@@ -193,6 +200,8 @@ pub fn run() {
             std::thread::spawn(move || shell(&sh).sync_autostart());
             // Daily backup (M4): at start, and again on each hide once a day has passed.
             data::maybe_daily(app.handle());
+            // Update check (D-070): at most once a day, only if on.
+            updater::maybe_check(app.handle());
             let failed = shell(app.handle())
                 .lock()
                 .global

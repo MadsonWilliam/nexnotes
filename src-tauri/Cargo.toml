@@ -1,6 +1,6 @@
 [package]
 name = "nexnotes"
-version = "0.7.0"
+version = "1.0.0"
 description = "NexNotes: bloco de notas flutuante, leve, aberto por atalho global"
 authors = ["Nexium"]
 edition = "2024"
@@ -26,6 +26,7 @@ tauri-plugin-opener = "2"
 webview2-com = "=0.39.1"
 windows-core = "0.62"
 tauri-plugin-dialog = "2.9.0"
+tauri-plugin-updater = "2.14.1"
 
 # Size/speed guideline: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

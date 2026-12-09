@@ -136,7 +136,7 @@ export function DataSection({
                 </span>
                 {confirm?.entry.name === e.name ? (
                   <span className="nn-row-actions" role="group" aria-label="Confirmar restauração">
-                    <span className="nn-hint nn-hint-warn">
+                    <span className="nn-hint nn-hint-warn" role="status">
                       {confirm.notes === null
                         ? "Conferindo…"
                         : `Volta para ${confirm.notes} ${confirm.notes === 1 ? "nota" : "notas"}. As notas de agora ficam guardadas num backup antes; as configurações não mudam.`}

@@ -22,6 +22,7 @@ import { usePrefs } from "./lib/usePrefs";
 import { ACTION_EVENT, prefsApi as defaultPrefsApi, takePendingAction, UNLOAD_EVENT, unloadReady, type PrefsApi } from "./lib/prefs";
 import { matches, type Action } from "./lib/keymap";
 import { dataApi as defaultDataApi, type DataApi } from "./lib/data";
+import { updateApi as defaultUpdateApi, UPDATE_EVENT, type Available, type UpdateApi } from "./lib/update";
 
 // Loaded only when opened: keeps them out of memory while the window sits hidden
 // all day (performance budget, D-051).
@@ -89,6 +90,7 @@ type Props = {
   appearanceApi?: AppearanceApi;
   prefsApi?: PrefsApi;
   dataApi?: DataApi;
+  updateApi?: UpdateApi;
   /** Reloads the screen after a restore (tests replace it). */
   reload?: () => void;
 };
@@ -101,6 +103,7 @@ export default function App({
   appearanceApi = defaultAppearanceApi,
   prefsApi = defaultPrefsApi,
   dataApi = defaultDataApi,
+  updateApi = defaultUpdateApi,
   reload = () => window.location.reload(),
 }: Props) {
   const drafts = useMemo(() => draftsProp ?? localDraftStore(), [draftsProp]);
@@ -422,6 +425,56 @@ export default function App({
     [dataApi, drafts, exclusive, reload, saver],
   );
 
+  // Updates (M5): Rust checks at most once a day; the screen only shows what it found.
+  const [update, setUpdate] = useState<Available | null>(null);
+  const [updating, setUpdating] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    updateApi
+      .pending()
+      .then((u) => u && setUpdate(u))
+      .catch(() => {});
+    listen<Available>(UPDATE_EVENT, (ev) => setUpdate(ev.payload))
+      .then((fn) => (disposed ? fn() : (unlisten = fn)))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [ready, updateApi]);
+
+  /** Saves the open note (like "Sair"), then installs; the app restarts by itself. */
+  // Exclusive: the editor stays read-only during the download, so no text typed
+  // after the save can be lost when the installer closes the app (review M5-S3).
+  const installUpdate = useCallback(
+    () =>
+      exclusive(async () => {
+        setUpdating(true);
+        saver.protect();
+        await withTimeout(saver.flush(), QUIT_FLUSH_WAIT_MS);
+        if (!saver.isSettled()) {
+          setUpdating(false);
+          notice("A nota aberta ainda não foi salva. Atualize depois que ela salvar.");
+          return;
+        }
+        try {
+          await updateApi.install();
+        } catch (e) {
+          setUpdating(false);
+          notice(`Não foi possível atualizar: ${errorMessage(e)}`);
+        }
+      }),
+    [exclusive, notice, saver, updateApi],
+  );
+
+  /** After a notice closes, the keyboard goes back to the note (review A4). */
+  const backToEditor = useCallback(() => {
+    const ed = editorRef.current;
+    if (ed && !ed.isDestroyed) setTimeout(() => !overlayIsOpen() && focusEditorNow(ed), 0);
+  }, []);
+
   const openSettings = useCallback((tab: SettingsTab = "appearance") => {
     setSettingsTab(tab);
     setDialog("settings");
@@ -637,6 +690,8 @@ export default function App({
             onShowcase={open("showcase")}
             data={dataApi}
             onRestore={restoreBackup}
+            updateApi={updateApi}
+            onUpdateFound={setUpdate}
             onImported={(n) => notice(`${n} ${n === 1 ? "nota importada" : "notas importadas"}. Elas estão na busca (Ctrl+P).`)}
           />
         )}
@@ -656,19 +711,52 @@ export default function App({
         {dialog === "trash" && <TrashDialog open onOpenChange={close} api={organize} onRestored={() => notice("Nota restaurada. Ela está na busca (Ctrl+P).")} />}
         {dialog === "history" && <HistoryDialog open onOpenChange={close} api={organize} noteId={current.id} onRestore={restoreVersion} />}
       </Suspense>
+      <div className="notices" aria-live="polite">
       {hotkeyError && (
         <div className="notice" role="alert">
           {hotkeyError}
         </div>
       )}
+      {update && (
+        <div className="notice notice-update">
+          <span>
+            Versão {update.version} disponível (você usa a {update.current}).
+          </span>
+          <span className="nn-row">
+            <button type="button" className="nn-btn nn-btn-primary" disabled={updating} onClick={() => void installUpdate()}>
+              {updating ? "Atualizando…" : "Atualizar agora"}
+            </button>
+            <button
+              type="button"
+              className="nn-btn nn-btn-ghost"
+              disabled={updating}
+              onClick={() => {
+                setUpdate(null);
+                backToEditor();
+              }}
+            >
+              Depois
+            </button>
+          </span>
+        </div>
+      )}
       {notices.map((n, i) => (
-        <div key={n} className="notice" role="status">
+        <div key={n} className="notice">
           {n}
-          <button type="button" className="notice-close" aria-label="Fechar aviso" onClick={() => setNotices((all) => all.filter((_, j) => j !== i))}>
+          <button
+            type="button"
+            className="notice-close"
+            aria-label="Fechar aviso"
+            onClick={() => {
+              setNotices((all) => all.filter((_, j) => j !== i));
+              backToEditor();
+            }}
+          >
             ✕
           </button>
         </div>
       ))}
+      </div>
       {loaded ? (
         <NoteEditor
           noteKey={loaded.key}
@@ -701,11 +789,15 @@ export default function App({
           {stats.chars} caracteres · {stats.words} palavras
         </span>
         {label && (
-          <span className={`save save-${status.kind}`} role="status" aria-live="polite">
+          <span className={`save save-${status.kind}`} aria-hidden={status.kind !== "error"}>
             {" · "}
             {label}
           </span>
         )}
+        {/* Always mounted; "Salvando…/Salvo" every pause would interrupt a screen reader user typing. */}
+        <span className="nn-sr-only" role="status">
+          {status.kind === "error" ? "Atenção: a nota ainda não foi salva. Veja o rodapé." : ""}
+        </span>
       </footer>
     </div>
   );

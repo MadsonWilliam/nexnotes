@@ -4,7 +4,7 @@ import { DEFAULT_KEYMAP, sanitizeKeymap, type Keymap } from "./keymap";
 /** Preferences the Rust side applies (window, start with Windows, global shortcuts). */
 export type Hotkeys = { global: string; capture: string | null };
 export type WindowPrefs = { alwaysOnTop: boolean; hideOnBlur: boolean };
-export type SystemPrefs = { autostart: boolean; economy: boolean; economyMinutes: number };
+export type SystemPrefs = { autostart: boolean; economy: boolean; economyMinutes: number; updateCheck: boolean };
 export type HotkeyStatus = { shortcut: string; error: string | null };
 
 export type NativePrefs = {

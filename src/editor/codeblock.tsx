@@ -70,7 +70,7 @@ function CodeBlockView({ node, updateAttributes, editor }: ReactNodeViewProps) {
             </RMenu.Content>
           </RMenu.Portal>
         </RMenu.Root>
-        <button type="button" className="nn-code-copy" onClick={() => void copy()} aria-label="Copiar código" title="Copiar código (Ctrl+Shift+C)">
+        <button type="button" className="nn-code-copy" onClick={() => void copy()} title="Copiar código (Ctrl+Shift+C)" aria-live="polite">
           <Icon name={copied === "ok" ? "check" : "copy"} size={13} />
           {copied === "ok" ? "Copiado" : copied === "fail" ? "Não copiou" : "Copiar"}
         </button>

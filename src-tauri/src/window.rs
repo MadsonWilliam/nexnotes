@@ -114,6 +114,7 @@ fn remember_place<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
 
 fn reveal<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
     shell(app).arm_economy(false);
+    crate::updater::maybe_check(app);
     set_memory_low(w, false);
     place_for_cursor(app, w);
     let _ = w.unminimize();
