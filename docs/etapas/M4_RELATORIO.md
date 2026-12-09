@@ -1,17 +1,17 @@
 # Relatório — M4 Segurança dos dados
 
-**Status:** Concluído no código e nos testes automáticos. **Falta o e2e no executável** (8 cenários; usa a tela e o teclado e só roda com o ok do dono). Aguarda o ok do dono para o merge (risco **Crítico**).
+**Status:** Concluído. e2e 8/8 no executável 0.7.0. Aguarda o ok do dono para o merge (risco **Crítico**).
 
 ## Critérios de aceite
 
 | # | Critério | Resultado |
 |---|---|---|
-| 1 | Um backup por dia, conferido, com rotação 7 + 4, sem timer parado | ✅ Testes com relógio injetado (dias, semanas, ano bissexto, relógio adiantado e atrasado); a cópia só entra depois de conferida. Disparo ao iniciar e ao esconder; nenhum timer. ⏳ e2e cenário 8 |
+| 1 | Um backup por dia, conferido, com rotação 7 + 4, sem timer parado | ✅ Testes com relógio injetado (dias, semanas, ano bissexto, relógio adiantado e atrasado); a cópia só entra depois de conferida. Disparo ao iniciar e ao esconder; nenhum timer. ✅ e2e cenário 8: o executável faz uma cópia íntegra ao iniciar e não faz outra no mesmo dia |
 | 2 | Restaurar nunca perde o estado atual | ✅ O banco atual é movido (com o WAL) para "antes de restaurar" com o banco fechado; troca atômica; se falhar, o atual volta. Testes: restaurar por cima, numa máquina limpa, da pasta extra, esperando um comando em uso, recusando arquivo ruim e nome fora da pasta |
 | 3 | Exportar e importar devolvem o mesmo texto | ✅ Teste exportar → importar (acentos, emoji, títulos repetidos e com `\ : ?`, código) |
 | 4 | Pasta extra indisponível não quebra nada | ✅ Erro vira aviso na tela de Dados; a cópia no PC é feita do mesmo jeito |
 | 5 | Duas revisões independentes, ok do dono | ✅ Segurança e regressão; 1 Alto e 8 Médios corrigidos (abaixo). ⏳ ok do dono |
-| 6 | Memória e atalho na meta | ✅ Memória escondida: mediana **111,6 MB** (14 medições). ⏳ Tempo do atalho (mostra a janela) |
+| 6 | Memória e atalho na meta | ✅ Memória escondida: mediana **111,6 MB** (14 medições). ✅ Atalho: mediana **10,8 ms** |
 
 ## O que foi feito
 
@@ -30,7 +30,7 @@
 | `cargo test` | ✅ 98 (eram 78) |
 | `cargo fmt --check`, `clippy --all-targets -D warnings` | ✅ |
 | Build de release 0.7.0 | ✅ |
-| e2e `scripts/e2e-persist.ps1` (8 cenários; novo: backup diário no executável) | ⏳ aguarda o ok do dono |
+| e2e `scripts/e2e-persist.ps1` (8 cenários; novo: backup diário no executável) | ✅ 8/8 |
 
 ## Desempenho
 
@@ -39,7 +39,8 @@
 | Instalador | ≤ 10 MB | 2,29 MB | **2,37 MB** (+70 KB do plugin de diálogo) |
 | Memória escondida | ≤ 112 MB | mediana 111,7 | **mediana 111,6** (109,7 a 116; 14 medições) |
 | Backup de um banco de 50 MB (5 000 notas de 10 KB) | não travar | — | **158 ms** copiando + **46 ms** conferindo |
-| Atalho até visível | mediana ≤ 120 ms | 10,7 ms | ⏳ |
+| Atalho até visível e com foco | mediana ≤ 120 ms | 10,7 ms | **10,8 ms** (pior 35,2; foco 10 de 10) |
+| Memória com a janela aberta | ≤ 130 MB | 111 MB | **110,7 MB** |
 
 ## Defeitos achados pelas revisões independentes e corrigidos
 
@@ -72,7 +73,6 @@
 
 ## O que não foi verificado
 
-- e2e no executável e o tempo do atalho (aguardam o ok do dono).
 - No app de verdade: os seletores de pasta e arquivo; restaurar pela tela; exportar e importar com arquivos reais; pasta extra no OneDrive.
 - Dois PCs usando a mesma pasta extra: a rotação de um pode apagar cópias do outro. Registrado; usar uma pasta por PC.
 
@@ -92,12 +92,11 @@ Nenhuma.
 
 ## Precisa do dono
 
-1. **Ok para rodar o e2e e a medição do atalho** (usam a tela e o teclado por uns 2 minutos).
-2. **Ok para o merge** (risco Crítico).
-3. Teste à mão: Configurações > Dados > "Fazer backup agora", "Escolher pasta…" (OneDrive), "Exportar tudo…".
+1. **Ok para o merge** (risco Crítico).
+2. Teste à mão: Configurações > Dados > "Fazer backup agora", "Escolher pasta…" (OneDrive), "Exportar tudo…".
 
 ## Análise do executor
 
 - **Onde discordo do plano original:** o plano dizia "o banco atual vira backup antes de restaurar" como uma cópia; a revisão mostrou que copiar com o banco aberto deixa uma janela de perda. Mover com o banco fechado é o certo.
 - **Riscos adiante:** restaurar é a operação mais delicada do app; os testes cobrem os caminhos em Rust e na tela, mas o clique real ainda não foi feito.
-- **Nota de confiança:** 4/5 (falta o e2e e o uso real).
+- **Nota de confiança:** 4/5 (falta o uso real: seletores, restaurar pela tela, OneDrive).
