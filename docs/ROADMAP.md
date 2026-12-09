@@ -12,7 +12,7 @@ Cada entrega só começa com a anterior fechada. Cada uma mede o orçamento de d
 | **M2** | Organização: Ctrl + K, Ctrl + P com busca no texto todo, fixar, tags, voltar/avançar, duplicar, Lixeira, histórico de versões | Alta | M1 | Entregue (0.5.0) |
 | **M3** | Personalização: tela de Configurações completa, atalhos editáveis, posição por monitor, iniciar com o Windows, modo econômico | Alta (D-057) | M2 | Entregue (0.6.0) |
 | **M4** | Segurança dos dados: backup automático, exportar/importar Markdown, recuperação do banco | **Crítica** | M2 | Entregue (0.7.0) |
-| **M5** | Versão 1.0: releases no GitHub, winget, atualização automática, revisão final de desempenho, acessibilidade e segurança | Alta | M3, M4 | Concluído (1.0.0), aguardando ok do dono e publicação |
+| **M5** | Versão 1.0: releases no GitHub, winget, atualização automática, revisão final de desempenho, acessibilidade e segurança | Alta | M3, M4 | Entregue (1.0.0); winget em envio |
 
 ## Detalhe por entrega
 
