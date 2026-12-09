@@ -16,8 +16,8 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 let flushHandler: (() => void) | undefined;
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: (_name: string, h: () => void) => {
-    flushHandler = h;
+  listen: (name: string, h: () => void) => {
+    if (name === "nexnotes://flush") flushHandler = h;
     return Promise.resolve(() => {});
   },
 }));
@@ -112,6 +112,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Reads the screen does on its own at startup (shortcut status, settings, waiting actions). */
+const STARTUP_READS = new Set(["invoke:hotkey_status", "invoke:setting_get", "invoke:prefs_get", "invoke:pending_action_take"]);
+
 describe("shouldHideOnKey", () => {
   it("hides on a plain Escape", () => {
     expect(shouldHideOnKey({ key: "Escape", defaultPrevented: false, isComposing: false })).toBe(true);
@@ -178,7 +181,7 @@ describe("App", () => {
     typeNote("antes de esconder");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(timeline).toContain("invoke:hide_window"));
-    const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
+    const tl = timeline.filter((t) => !STARTUP_READS.has(t));
     expect(tl).toEqual(["saved:antes de esconder", "invoke:hide_window"]);
   });
 
@@ -193,7 +196,7 @@ describe("App", () => {
     // Synchronously protected, before the slow save even started.
     expect(drafts.value?.body).toBe("antes de sair");
     await waitFor(() => expect(timeline).toContain("invoke:flush_done"));
-    const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
+    const tl = timeline.filter((t) => !STARTUP_READS.has(t));
     expect(tl).toEqual(["saved:antes de sair", "invoke:flush_done"]);
     expect(drafts.value).toBeNull();
   });
@@ -320,7 +323,7 @@ describe("App", () => {
     typeNote("pelo X");
     fireEvent.click(screen.getByLabelText("Esconder (Esc)"));
     await waitFor(() => expect(timeline).toContain("invoke:hide_window"));
-    const tl = timeline.filter((t) => t !== "invoke:hotkey_status");
+    const tl = timeline.filter((t) => !STARTUP_READS.has(t));
     expect(tl).toEqual(["saved:pelo X", "invoke:hide_window"]);
     expect(timeline).not.toContain("invoke:flush_done");
   });

@@ -41,7 +41,7 @@ impl Storage {
         s
     }
 
-    fn get(&self) -> Result<Arc<Db>, CmdError> {
+    pub fn get(&self) -> Result<Arc<Db>, CmdError> {
         let mut slot = self.db.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(db) = slot.as_ref() {
             return Ok(db.clone());
@@ -329,7 +329,9 @@ pub fn request_quit(app: &AppHandle) {
     let Some(rx) = app.state::<QuitGate>().begin() else {
         return; // already quitting
     };
-    let delivered = app.emit_to(crate::window::MAIN, FLUSH_EVENT, ()).is_ok();
+    // Economy mode may have closed the window: then everything was saved already.
+    let delivered = app.get_webview_window(crate::window::MAIN).is_some()
+        && app.emit_to(crate::window::MAIN, FLUSH_EVENT, ()).is_ok();
     let handle = app.clone();
     std::thread::spawn(move || {
         if delivered {
@@ -342,6 +344,194 @@ pub fn request_quit(app: &AppHandle) {
 #[tauri::command]
 pub fn flush_done(gate: State<'_, QuitGate>) {
     gate.done();
+}
+
+// ---------- Preferences the Rust side applies (M3) ----------
+
+use crate::prefs::{self, Hotkeys, SystemPrefs, WindowPrefs};
+use crate::shell::{HotkeyStatus, shell};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrefsView {
+    hotkeys: Hotkeys,
+    window: WindowPrefs,
+    system: SystemPrefs,
+    global: Option<HotkeyStatus>,
+    capture: Option<HotkeyStatus>,
+    /// Set when NEXNOTES_HOTKEY (tests) overrides the saved shortcut.
+    override_global: Option<String>,
+    autostart_error: Option<String>,
+}
+
+fn prefs_view(app: &AppHandle) -> PrefsView {
+    let s = shell(app);
+    let s = s.lock();
+    PrefsView {
+        hotkeys: s.hotkeys.clone(),
+        window: s.window.clone(),
+        system: s.system.clone(),
+        global: s.global.clone(),
+        capture: s.capture.clone(),
+        override_global: s.override_global.clone(),
+        autostart_error: s.autostart_error.clone(),
+    }
+}
+
+fn invalid(message: impl Into<String>) -> CmdError {
+    CmdError {
+        code: "invalid",
+        message: message.into(),
+    }
+}
+
+#[tauri::command]
+pub fn prefs_get(app: AppHandle) -> PrefsView {
+    prefs_view(&app)
+}
+
+/// Same keys on this keyboard (not just the same text).
+fn same_shortcut(a: &str, b: &str) -> bool {
+    use crate::hotkey::{parse, physical};
+    match (parse(a), parse(b)) {
+        (Ok(x), Ok(y)) => x == y || matches!((physical(x), physical(y)), (Ok(p), Ok(q)) if p == q),
+        _ => false,
+    }
+}
+
+/// Changes the global shortcuts. They are registered first; only if Windows
+/// accepts them is the choice saved (a shortcut another program holds is
+/// refused with a clear message and the old one keeps working).
+#[tauri::command(async)]
+pub fn prefs_set_hotkeys(
+    app: AppHandle,
+    storage: State<'_, Storage>,
+    hotkeys: Hotkeys,
+) -> Result<PrefsView, CmdError> {
+    use crate::hotkey::Slot;
+    let new = prefs::parse_hotkeys(Some(&serde_json::to_string(&hotkeys).unwrap_or_default()));
+    let sh = shell(&app);
+    let (old, overridden, global_failed, capture_failed) = {
+        let s = sh.lock();
+        let failed = |st: &Option<HotkeyStatus>| st.as_ref().is_some_and(|x| x.error.is_some());
+        (
+            s.hotkeys.clone(),
+            s.override_global.clone(),
+            failed(&s.global),
+            failed(&s.capture),
+        )
+    };
+    let effective_global = overridden.clone().unwrap_or_else(|| new.global.clone());
+    if let Some(c) = &new.capture
+        && (same_shortcut(c, &new.global) || same_shortcut(c, &effective_global))
+    {
+        return Err(invalid(
+            "A captura rápida precisa de um atalho diferente do atalho de abrir.",
+        ));
+    }
+    let db = db(&storage)?;
+    let hotkey_err = |message: String| CmdError {
+        code: "hotkey",
+        message,
+    };
+    // Also when unchanged but it failed before: the other program may have let go
+    // of it, and "Usar" tries again without restarting (review M3-2).
+    let global_try =
+        overridden.is_none() && (!same_shortcut(&new.global, &old.global) || global_failed);
+    if global_try {
+        sh.register(Slot::Main, Some(&new.global))
+            .map_err(hotkey_err)?;
+    }
+    let capture_try = new.capture != old.capture || (capture_failed && new.capture.is_some());
+    if capture_try && let Err(m) = sh.register(Slot::Capture, new.capture.as_deref()) {
+        if global_try {
+            // Back to what really worked before; if the old one never registered,
+            // leave the slot empty so Windows, the state and the database agree (review M3-3).
+            let back = (!global_failed).then_some(old.global.as_str());
+            let _ = sh.register(Slot::Main, back);
+        }
+        return Err(hotkey_err(m));
+    }
+    prefs::save(&db, prefs::HOTKEYS, &new)?;
+    {
+        let mut s = sh.lock();
+        if global_try {
+            s.global = Some(HotkeyStatus {
+                shortcut: new.global.clone(),
+                error: None,
+            });
+        }
+        if capture_try {
+            s.capture = new.capture.clone().map(|c| HotkeyStatus {
+                shortcut: c,
+                error: None,
+            });
+        }
+        s.hotkeys = new;
+    }
+    crate::update_tray_tooltip(&app);
+    Ok(prefs_view(&app))
+}
+
+/// Synchronous on purpose: quick clicks are saved and applied in order (review M3-6).
+#[tauri::command]
+pub fn prefs_set_window(
+    app: AppHandle,
+    storage: State<'_, Storage>,
+    window: WindowPrefs,
+) -> Result<PrefsView, CmdError> {
+    prefs::save(&*db(&storage)?, prefs::WINDOW, &window)?;
+    shell(&app).lock().window = window;
+    if let Some(w) = app.get_webview_window(crate::window::MAIN) {
+        crate::window::apply_window_prefs(&app, &w);
+    }
+    Ok(prefs_view(&app))
+}
+
+/// Synchronous on purpose: quick clicks are saved and applied in order (review M3-6).
+#[tauri::command]
+pub fn prefs_set_system(
+    app: AppHandle,
+    storage: State<'_, Storage>,
+    system: SystemPrefs,
+) -> Result<PrefsView, CmdError> {
+    let system = prefs::parse_system(Some(&serde_json::to_string(&system).unwrap_or_default()));
+    prefs::save(&*db(&storage)?, prefs::SYSTEM, &system)?;
+    let sh = shell(&app);
+    sh.lock().system = system;
+    sh.sync_autostart();
+    let hidden = app
+        .get_webview_window(crate::window::MAIN)
+        .is_some_and(|w| !w.is_visible().unwrap_or(true));
+    sh.arm_economy(hidden);
+    Ok(prefs_view(&app))
+}
+
+/// Economy mode: the screen saved (or could not). Only a confirmed save closes the window.
+#[tauri::command]
+pub fn unload_ready(app: AppHandle, generation: u64, saved: bool) {
+    if !saved {
+        return; // something is not on disk yet: keep the screen, try again next time
+    }
+    let h = app.clone();
+    let _ = app.run_on_main_thread(move || crate::window::unload(&h, generation));
+}
+
+#[tauri::command]
+pub fn pending_action_take(app: AppHandle) -> Option<String> {
+    shell(&app).take_action().map(str::to_string)
+}
+
+#[tauri::command]
+pub fn open_data_dir(app: AppHandle) -> Result<(), CmdError> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = shell(&app)
+        .data_dir()
+        .cloned()
+        .ok_or_else(|| invalid("A pasta dos dados não foi encontrada."))?;
+    app.opener()
+        .open_path(dir.display().to_string(), None::<&str>)
+        .map_err(|e| invalid(format!("Não foi possível abrir a pasta: {e}")))
 }
 
 #[cfg(test)]

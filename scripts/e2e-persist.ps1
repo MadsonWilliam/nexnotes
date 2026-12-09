@@ -12,6 +12,9 @@
     2. Abrir de novo: abre na última nota (texto novo é acrescentado à mesma nota).
     3. Digitar e sair com `--quit` 50 ms depois (antes do salvamento de 300 ms): nada se perde.
     4. Banco corrompido: o app abre, guarda o arquivo danificado e cria um novo.
+    5. `--quit` sem app aberto. 6. (M2) Ctrl+N entre duas notas.
+    7. (M3) Modo econômico (teste: 3 s): esconder, a tela fecha só depois de salvar,
+       o atalho reabre na mesma nota, e "Sair" com a tela fechada não perde nada.
   Encerra só os processos que ele mesmo abriu. Apaga só a própria pasta temporária.
 
 .EXAMPLE
@@ -59,10 +62,12 @@ $db = Join-Path $data 'nexnotes.db'
 $results = @()
 $started = @()
 
-function Start-App {
+function Start-App([switch]$Economy) {
   $env:NEXNOTES_DATA_DIR = $data; $env:NEXNOTES_HOTKEY = 'Ctrl+Shift+/'
+  if ($Economy) { $env:NEXNOTES_ECONOMY_SECONDS = '3' }
   $p = Start-Process $Exe -PassThru
   Remove-Item Env:NEXNOTES_DATA_DIR, Env:NEXNOTES_HOTKEY
+  if ($Economy) { Remove-Item Env:NEXNOTES_ECONOMY_SECONDS }
   $script:started += $p.Id
   $sw = [Diagnostics.Stopwatch]::StartNew()
   do { Start-Sleep -Milliseconds 100; $h = [E2E]::Find($p.Id) } while ($h -eq [IntPtr]::Zero -and $sw.ElapsedMilliseconds -lt 10000)
@@ -71,14 +76,28 @@ function Start-App {
   [pscustomobject]@{ Proc = $p; Hwnd = $h }
 }
 function Show-App($app) {
-  if ([E2E]::GetForegroundWindow() -eq $app.Hwnd) { return }
+  if ($app.Hwnd -ne [IntPtr]::Zero -and [E2E]::GetForegroundWindow() -eq $app.Hwnd) { return }
   $vk = [E2E]::KeyFor([char]'/')
   foreach ($k in 0x11, 0x10, $vk) { [E2E]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
   foreach ($k in $vk, 0x10, 0x11) { [E2E]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
   $sw = [Diagnostics.Stopwatch]::StartNew()
-  while ([E2E]::GetForegroundWindow() -ne $app.Hwnd -and $sw.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 20 }
+  # Economy mode may have closed the window: the shortcut builds a new one (new handle).
+  while ($sw.ElapsedMilliseconds -lt 5000) {
+    $h = [E2E]::Find($app.Proc.Id)
+    if ($h -ne [IntPtr]::Zero -and [E2E]::GetForegroundWindow() -eq $h) { $app.Hwnd = $h; break }
+    Start-Sleep -Milliseconds 20
+  }
   if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw "janela não recebeu o foco" }
   Start-Sleep -Milliseconds 200
+}
+function Tree-Count([int]$rootId) {
+  $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId
+  $ids = @($rootId); $frontier = @($rootId)
+  while ($frontier.Count) {
+    $kids = @($all | Where-Object { $frontier -contains $_.ParentProcessId } | ForEach-Object { [int]$_.ProcessId })
+    $ids += $kids; $frontier = $kids
+  }
+  $ids.Count
 }
 # Types one key at a time and only while NexNotes has the focus: if the user (or
 # anything else) takes the focus, stop at once so no key lands in another program.
@@ -176,6 +195,31 @@ try {
   $rows = Query "SELECT body FROM notes ORDER BY created_at"
   $bodies = @($rows | ForEach-Object { $_[0] })
   Check '6. Ctrl+N entre duas notas' ($bodies.Count -eq 2 -and $bodies[0] -eq 'Nota um' -and $bodies[1] -eq 'Nota dois') "notas=$($bodies.Count): $($bodies -join ' | ')"
+
+  # 7. (M3) Economy mode: hide right after typing, wait for the screen to close, reopen, quit closed
+  $data = Join-Path $data 'economico'
+  $db = Join-Path $data 'nexnotes.db'
+  New-Item -ItemType Directory -Force $data | Out-Null
+  $app = Start-App -Economy; Show-App $app
+  Type-Text $app "Antes de liberar"
+  Type-Text $app "{ESC}"                      # hides at once, saving on the way
+  Start-Sleep -Seconds 6
+  $closed = ([E2E]::Find($app.Proc.Id) -eq [IntPtr]::Zero)
+  $procs = Tree-Count $app.Proc.Id
+  $app.Hwnd = [IntPtr]::Zero
+  Show-App $app                               # builds the screen again
+  Start-Sleep -Milliseconds 1500
+  Type-Text $app "^{END} e depois"
+  Start-Sleep -Milliseconds 1200
+  Type-Text $app "{ESC}"
+  Start-Sleep -Seconds 6
+  $closed2 = ([E2E]::Find($app.Proc.Id) -eq [IntPtr]::Zero)
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  Start-Process $Exe -ArgumentList '--quit' -Wait; Wait-Exit $app 5000
+  $quitMs = $sw.ElapsedMilliseconds
+  $rows = Query "SELECT body FROM notes"
+  $b7 = if ($rows.Count -ge 1) { $rows[0][0] } else { '' }
+  Check '7. Modo econômico' ($closed -and $closed2 -and $procs -eq 1 -and $rows.Count -eq 1 -and $b7 -eq 'Antes de liberar e depois') "tela fechada=$closed/$closed2; processos=$procs; sair=$quitMs ms; notas=$($rows.Count): '$b7'"
 }
 catch [FocusLost] {
   # Not an app result either way: the keys stopped before reaching anything else.

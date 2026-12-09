@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [0.6.0] - 2026-12-09
+
+### Adicionado
+- M3 Personalização: tela de Configurações (Ctrl+,) com Aparência, Janela, Atalhos, Editor e Sistema, tudo salvo ao escolher.
+- Fonte, tamanho e largura do texto, densidade e cantos retos ou arredondados.
+- Sempre por cima liga/desliga e "esconder ao perder o foco".
+- A janela abre no monitor do mouse, no lugar e tamanho que tinha nele.
+- Atalho global editável, que vale na hora, e captura rápida (um segundo atalho que abre numa nota nova).
+- Atalhos internos editáveis, com aviso de conflito.
+- Verificação ortográfica liga/desliga, números de linha e quebra de linha no código.
+- Iniciar com o Windows (ligado por padrão) e modo econômico (libera a memória depois de um tempo escondido).
+- Bandeja com "Nova nota" e "Configurações"; botão para abrir a pasta dos dados.
+
 ## [0.5.0] - 2026-12-08
 
 ### Adicionado

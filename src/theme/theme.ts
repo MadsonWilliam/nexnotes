@@ -3,6 +3,10 @@ import { DIRECTIONS, type DirectionId, type Palette } from "./palettes";
 
 export type Mode = "dark" | "light" | "system";
 export type Effect = "none" | "mica" | "acrylic";
+export type TextFont = "inter" | "system" | "mono";
+export type TextWidth = "narrow" | "medium" | "full";
+export type Density = "compact" | "normal" | "comfortable";
+export type Corners = "round" | "square";
 
 export type Appearance = {
   direction: DirectionId;
@@ -12,6 +16,12 @@ export type Appearance = {
   effect: Effect;
   /** Background opacity, 60–100 (%). */
   opacity: number;
+  /** M3: text of the note. */
+  font: TextFont;
+  fontSize: number;
+  width: TextWidth;
+  density: Density;
+  corners: Corners;
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -20,9 +30,20 @@ export const DEFAULT_APPEARANCE: Appearance = {
   accent: null,
   effect: "none",
   opacity: 100,
+  font: "inter",
+  fontSize: 15,
+  width: "full",
+  density: "normal",
+  corners: "round",
 };
 
 export const OPACITY_MIN = 60;
+export const FONT_SIZE_MIN = 12;
+export const FONT_SIZE_MAX = 22;
+
+const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
+const clampInt = (v: unknown, min: number, max: number, d: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : d;
 
 /** Settings come from storage: never trust their shape. */
 export function sanitizeAppearance(raw: unknown): Appearance {
@@ -32,8 +53,18 @@ export function sanitizeAppearance(raw: unknown): Appearance {
   const mode = r.mode === "dark" || r.mode === "light" || r.mode === "system" ? r.mode : d.mode;
   const effect = r.effect === "none" || r.effect === "mica" || r.effect === "acrylic" ? r.effect : d.effect;
   const accent = typeof r.accent === "string" && parseHex(r.accent) ? toHex(parseHex(r.accent)!) : null;
-  const n = typeof r.opacity === "number" && Number.isFinite(r.opacity) ? Math.round(r.opacity) : d.opacity;
-  return { direction, mode, accent, effect, opacity: Math.min(100, Math.max(OPACITY_MIN, n)) };
+  return {
+    direction,
+    mode,
+    accent,
+    effect,
+    opacity: clampInt(r.opacity, OPACITY_MIN, 100, d.opacity),
+    font: oneOf(r.font, ["inter", "system", "mono"] as const, d.font),
+    fontSize: clampInt(r.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, d.fontSize),
+    width: oneOf(r.width, ["narrow", "medium", "full"] as const, d.width),
+    density: oneOf(r.density, ["compact", "normal", "comfortable"] as const, d.density),
+    corners: oneOf(r.corners, ["round", "square"] as const, d.corners),
+  };
 }
 
 export function resolveDark(mode: Mode, systemPrefersDark: boolean): boolean {
@@ -95,8 +126,36 @@ export function buildTokens(a: Appearance, dark: boolean): Tokens {
     "--nn-warn": p.warn,
     "--nn-danger": p.danger,
     "--nn-shadow": dark ? "0 12px 32px rgba(0, 0, 0, 0.45)" : "0 12px 32px rgba(20, 16, 50, 0.16)",
+    ...textVars(a),
   };
   return { vars, notices, dark };
+}
+
+const FONTS: Record<TextFont, string> = {
+  inter: '"Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  system: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  mono: '"JetBrains Mono", Consolas, monospace',
+};
+const WIDTHS: Record<TextWidth, string> = { narrow: "560px", medium: "720px", full: "none" };
+const PADDING: Record<Density, [number, number, number]> = {
+  // vertical, horizontal (px), line height ×100
+  compact: [8, 12, 150],
+  normal: [14, 18, 160],
+  comfortable: [20, 26, 175],
+};
+
+/** Note text: font, size, width, density, corners (M3). */
+export function textVars(a: Appearance): Record<string, string> {
+  const [v, h, lh] = PADDING[a.density];
+  return {
+    "--nn-text-font": FONTS[a.font],
+    "--nn-text-size": `${a.fontSize}px`,
+    "--nn-text-max": WIDTHS[a.width],
+    "--nn-text-pad": `${v}px ${h}px 40px`,
+    "--nn-text-lh": String(lh / 100),
+    "--nn-radius": a.corners === "round" ? "10px" : "0px",
+    "--nn-radius-sm": a.corners === "round" ? "6px" : "2px",
+  };
 }
 
 /** Contrast pairs the palette must satisfy (used by tests and by the showcase). */

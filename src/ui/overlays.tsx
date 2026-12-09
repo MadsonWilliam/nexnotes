@@ -11,18 +11,21 @@ export function Dialog({
   title,
   description,
   children,
+  onEscapeKeyDown,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   title: string;
   description?: string;
   children: ReactNode;
+  /** Call `e.preventDefault()` to keep the dialog open (e.g. Esc cancels something inside). */
+  onEscapeKeyDown?: (e: KeyboardEvent) => void;
 }) {
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
         <RDialog.Overlay className="nn-overlay" />
-        <RDialog.Content className="nn-dialog">
+        <RDialog.Content className="nn-dialog" onEscapeKeyDown={onEscapeKeyDown}>
           <div className="nn-dialog-head">
             <RDialog.Title className="nn-dialog-title">{title}</RDialog.Title>
             <RDialog.Close className="nn-icon-btn" aria-label="Fechar" title="Fechar">

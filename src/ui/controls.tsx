@@ -100,3 +100,43 @@ export function Slider({
     </div>
   );
 }
+
+/** On/off choice, saved at once. A checkbox with the switch role (screen readers say "ligado"). */
+export function Switch({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const id = useId();
+  const hintId = useId();
+  return (
+    <div className="nn-field nn-switch-field">
+      <label htmlFor={id} className="nn-switch-row">
+        <span>{label}</span>
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          className="nn-switch"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={hint ? hintId : undefined}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+      </label>
+      {hint && (
+        <p id={hintId} className="nn-hint">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}

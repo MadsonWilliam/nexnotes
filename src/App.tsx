@@ -17,10 +17,14 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Editor } from "@tiptap/core";
 import { focusEditorNow, NoteEditor, type EditorStats } from "./editor/NoteEditor";
 import type { Command } from "./CommandPalette";
+import type { SettingsTab } from "./SettingsDialog";
+import { usePrefs } from "./lib/usePrefs";
+import { ACTION_EVENT, prefsApi as defaultPrefsApi, takePendingAction, UNLOAD_EVENT, unloadReady, type PrefsApi } from "./lib/prefs";
+import { matches, type Action } from "./lib/keymap";
 
 // Loaded only when opened: keeps them out of memory while the window sits hidden
 // all day (performance budget, D-051).
-const AppearanceDialog = lazy(() => import("./AppearanceDialog").then((m) => ({ default: m.AppearanceDialog })));
+const SettingsDialog = lazy(() => import("./SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 const Showcase = lazy(() => import("./Showcase").then((m) => ({ default: m.Showcase })));
 const SearchDialog = lazy(() => import("./SearchDialog").then((m) => ({ default: m.SearchDialog })));
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
@@ -75,9 +79,9 @@ function statusLabel(s: SaveStatus): string {
 }
 
 type Loaded = { key: string; markdown: string; storedBody: string | null };
-type Dialogs = "appearance" | "showcase" | "search" | "commands" | "trash" | "history" | null;
+type Dialogs = "settings" | "showcase" | "search" | "commands" | "trash" | "history" | null;
 
-type Props = { api?: NotesApi; organize?: OrganizeApi; drafts?: DraftStore; appearanceApi?: AppearanceApi };
+type Props = { api?: NotesApi; organize?: OrganizeApi; drafts?: DraftStore; appearanceApi?: AppearanceApi; prefsApi?: PrefsApi };
 
 /** NexNotes screen: editor (M1) with autosave (E02), design system (E03) and organization (M2). */
 export default function App({
@@ -85,10 +89,13 @@ export default function App({
   organize = defaultOrganizeApi,
   drafts: draftsProp,
   appearanceApi = defaultAppearanceApi,
+  prefsApi = defaultPrefsApi,
 }: Props) {
   const drafts = useMemo(() => draftsProp ?? localDraftStore(), [draftsProp]);
   const look = useAppearance(appearanceApi);
+  const prefs = usePrefs(prefsApi);
   const [dialog, setDialog] = useState<Dialogs>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [current, setCurrent] = useState<{ id: string | null; pinned: boolean }>({ id: null, pinned: false });
@@ -366,8 +373,23 @@ export default function App({
     });
   }, [saver]);
 
-  // Keyboard: Esc hides; Ctrl+N/P/K/D/[/] and Ctrl+Shift+P act on notes.
+  const openSettings = useCallback((tab: SettingsTab = "appearance") => {
+    setSettingsTab(tab);
+    setDialog("settings");
+  }, []);
+
+  // Keyboard: Esc hides; the internal shortcuts (editable in Settings, M3) act on notes.
   useEffect(() => {
+    const run: Record<Action, () => void> = {
+      new: () => void newNote(),
+      search: () => setDialog((d) => (d === "search" ? null : "search")),
+      commands: () => setDialog((d) => (d === "commands" ? null : "commands")),
+      pin: () => void togglePin(),
+      duplicate: () => void duplicate(),
+      back: goBack,
+      forward: goForward,
+      settings: () => openSettings(),
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       if (shouldHideOnKey(e)) {
@@ -378,28 +400,64 @@ export default function App({
         }
         return;
       }
-      const mod = e.ctrlKey || e.metaKey;
-      if (!mod || e.altKey) return;
-      const k = e.key.toLowerCase();
-      // With a dialog or menu open, only the Ctrl+P / Ctrl+K toggles are global: the rest
-      // (Ctrl+Shift+P on a search row, for example) belongs to the open list (review M1).
-      if (overlayIsOpen() && !((k === "p" || k === "k") && !e.shiftKey)) return;
-      const run = (fn: () => void) => {
-        e.preventDefault(); // also stops WebView2 defaults (Ctrl+P prints, Ctrl+N opens a window)
-        e.stopPropagation();
-        fn();
-      };
-      if (k === "n" && !e.shiftKey) run(() => void newNote());
-      else if (k === "p" && e.shiftKey) run(() => void togglePin());
-      else if (k === "p") run(() => setDialog((d) => (d === "search" ? null : "search")));
-      else if (k === "k") run(() => setDialog((d) => (d === "commands" ? null : "commands")));
-      else if (k === "d" && !e.shiftKey) run(() => void duplicate());
-      else if (e.key === "[") run(goBack);
-      else if (e.key === "]") run(goForward);
+      // Recording a shortcut in Settings: the key press belongs to the recorder.
+      if ((e.target as Element | null)?.closest?.("[data-recording]")) return;
+      const action = (Object.keys(run) as Action[]).find((a) => prefs.keymap[a] && matches(e, prefs.keymap[a]));
+      if (!action) return;
+      // With a dialog or menu open, only the search/commands toggles are global: the rest
+      // (Ctrl+Shift+P on a search row, for example) belongs to the open list (M2 review M1).
+      if (overlayIsOpen() && action !== "search" && action !== "commands") return;
+      e.preventDefault(); // also stops WebView2 defaults (Ctrl+P prints, Ctrl+N opens a window)
+      e.stopPropagation();
+      run[action]();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [duplicate, goBack, goForward, newNote, saveThenHide, togglePin]);
+  }, [duplicate, goBack, goForward, newNote, openSettings, prefs.keymap, saveThenHide, togglePin]);
+
+  // Tray ("Nova nota", "Configurações") and quick capture: the action waits in Rust
+  // until the screen takes it, so it also works right after economy mode rebuilt the window.
+  const actions = useRef<(a: string | null) => void>(() => {});
+  useEffect(() => {
+    actions.current = (a) => {
+      if (a === "capture") void newNote();
+      else if (a === "settings") openSettings();
+    };
+  }, [newNote, openSettings]);
+  useEffect(() => {
+    if (!ready) return;
+    const take = () =>
+      void takePendingAction()
+        .then((a) => actions.current(a))
+        .catch(() => {});
+    take();
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    listen(ACTION_EVENT, take)
+      .then((fn) => (disposed ? fn() : (unlisten = fn)))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [ready]);
+
+  // Economy mode (D-011): Rust asks before closing the hidden window. Answer
+  // "saved" only when everything is on disk; otherwise the window stays.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    listen<number>(UNLOAD_EVENT, (ev) => {
+      saver.protect();
+      void withTimeout(saver.flush(), QUIT_FLUSH_WAIT_MS).then(() => unloadReady(ev.payload, saver.isSettled()).catch(() => {}));
+    })
+      .then((fn) => (disposed ? fn() : (unlisten = fn)))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [saver]);
 
   // Focus in: cursor ready. Focus out (Alt + /, clicking elsewhere, X): save now.
   useEffect(() => {
@@ -468,25 +526,30 @@ export default function App({
     saver.change(value);
   };
 
+  // Settings has the latest status (a shortcut fixed there clears the warning, review M3-2).
+  const hotkeyError = prefs.native ? (prefs.native.global?.error ?? null) : (hotkey?.error ?? null);
   const title = isBlank(text) ? "Nova nota" : deriveTitle(text);
   const label = statusLabel(status);
   const open = (d: Exclude<Dialogs, null>) => () => setDialog(d);
   const close = (o: boolean) => !o && setDialog(null);
 
   // Memoized so the palette does not re-render on every keystroke (review L5).
+  const keymap = prefs.keymap;
   const commands: Command[] = useMemo(() => [
-    { id: "new", label: "Nova nota", icon: "plus", shortcut: "Ctrl+N", run: () => void newNote() },
-    { id: "search", label: "Buscar notas", icon: "search", shortcut: "Ctrl+P", run: () => setDialog("search") },
-    { id: "pin", label: current.pinned ? "Desafixar nota" : "Fixar nota", icon: "pin", shortcut: "Ctrl+Shift+P", run: () => void togglePin(), disabled: !current.id },
-    { id: "dup", label: "Duplicar nota", icon: "duplicate", shortcut: "Ctrl+D", run: () => void duplicate(), disabled: !current.id },
-    { id: "back", label: "Voltar para a nota anterior", icon: "back", shortcut: "Ctrl+[", run: goBack, disabled: !back(nav) },
-    { id: "fwd", label: "Avançar", icon: "forward", shortcut: "Ctrl+]", run: goForward, disabled: !forward(nav) },
+    { id: "new", label: "Nova nota", icon: "plus", shortcut: keymap.new || undefined, run: () => void newNote() },
+    { id: "search", label: "Buscar notas", icon: "search", shortcut: keymap.search || undefined, run: () => setDialog("search") },
+    { id: "pin", label: current.pinned ? "Desafixar nota" : "Fixar nota", icon: "pin", shortcut: keymap.pin || undefined, run: () => void togglePin(), disabled: !current.id },
+    { id: "dup", label: "Duplicar nota", icon: "duplicate", shortcut: keymap.duplicate || undefined, run: () => void duplicate(), disabled: !current.id },
+    { id: "back", label: "Voltar para a nota anterior", icon: "back", shortcut: keymap.back || undefined, run: goBack, disabled: !back(nav) },
+    { id: "fwd", label: "Avançar", icon: "forward", shortcut: keymap.forward || undefined, run: goForward, disabled: !forward(nav) },
     { id: "history", label: "Histórico da nota", icon: "history", run: () => setDialog("history"), disabled: !current.id },
     { id: "trash-note", label: "Mandar nota para a Lixeira", icon: "trash", run: () => void trashCurrent() },
     { id: "trash", label: "Abrir a Lixeira", icon: "trash", run: () => setDialog("trash") },
-    { id: "look", label: "Aparência", icon: "palette", run: () => setDialog("appearance") },
+    { id: "settings", label: "Configurações", icon: "settings", shortcut: keymap.settings, run: () => openSettings() },
+    { id: "look", label: "Aparência", icon: "palette", run: () => openSettings("appearance") },
+    { id: "keys", label: "Atalhos", icon: "keyboard", run: () => openSettings("shortcuts") },
     { id: "showcase", label: "Componentes (vitrine)", icon: "grid", run: () => setDialog("showcase") },
-  ], [current.id, current.pinned, duplicate, goBack, goForward, nav, newNote, togglePin, trashCurrent]);
+  ], [current.id, current.pinned, duplicate, goBack, goForward, keymap, nav, newNote, openSettings, togglePin, trashCurrent]);
 
   return (
     <div className="shell">
@@ -494,28 +557,30 @@ export default function App({
         <Menu
           label="Mais ações"
           items={[
-            { label: "Nova nota", icon: "plus", shortcut: "Ctrl+N", onSelect: () => void newNote() },
-            { label: "Buscar notas", icon: "search", shortcut: "Ctrl+P", onSelect: open("search") },
-            { label: "Comandos", icon: "grid", shortcut: "Ctrl+K", onSelect: open("commands") },
+            { label: "Nova nota", icon: "plus", shortcut: keymap.new || undefined, onSelect: () => void newNote() },
+            { label: "Buscar notas", icon: "search", shortcut: keymap.search || undefined, onSelect: open("search") },
+            { label: "Comandos", icon: "grid", shortcut: keymap.commands || undefined, onSelect: open("commands") },
             ...(current.id
               ? [
-                  { label: current.pinned ? "Desafixar" : "Fixar", icon: "pin" as const, shortcut: "Ctrl+Shift+P", onSelect: () => void togglePin() },
+                  { label: current.pinned ? "Desafixar" : "Fixar", icon: "pin" as const, shortcut: keymap.pin || undefined, onSelect: () => void togglePin() },
                   { label: "Histórico", icon: "history" as const, onSelect: open("history") },
                 ]
               : []),
             { label: "Lixeira", icon: "trash", onSelect: open("trash") },
-            { label: "Aparência", icon: "palette", onSelect: open("appearance") },
+            { label: "Configurações", icon: "settings", shortcut: keymap.settings, onSelect: () => openSettings() },
           ]}
         />
         <span className="bar-title" data-tauri-drag-region>
           {current.pinned && <span className="nn-sr-only">Fixada: </span>}
           {title}
         </span>
-        <IconButton icon="search" label="Buscar notas (Ctrl+P)" onClick={open("search")} />
+        <IconButton icon="search" label={keymap.search ? `Buscar notas (${keymap.search})` : "Buscar notas"} onClick={open("search")} />
         <IconButton icon="close" label="Esconder (Esc)" onClick={saveThenHide} />
       </header>
       <Suspense fallback={null}>
-        {dialog === "appearance" && <AppearanceDialog open onOpenChange={close} look={look} onShowcase={open("showcase")} />}
+        {dialog === "settings" && (
+          <SettingsDialog open onOpenChange={close} look={look} prefs={prefs} tab={settingsTab} onShowcase={open("showcase")} />
+        )}
         {dialog === "showcase" && <Showcase open onOpenChange={close} look={look} />}
         {dialog === "search" && (
           <SearchDialog
@@ -532,9 +597,9 @@ export default function App({
         {dialog === "trash" && <TrashDialog open onOpenChange={close} api={organize} onRestored={() => notice("Nota restaurada. Ela está na busca (Ctrl+P).")} />}
         {dialog === "history" && <HistoryDialog open onOpenChange={close} api={organize} noteId={current.id} onRestore={restoreVersion} />}
       </Suspense>
-      {hotkey?.error && (
+      {hotkeyError && (
         <div className="notice" role="alert">
-          {hotkey.error}
+          {hotkeyError}
         </div>
       )}
       {notices.map((n, i) => (
@@ -550,6 +615,7 @@ export default function App({
           noteKey={loaded.key}
           markdown={loaded.markdown}
           editable={ready && !switching}
+          spellcheck={prefs.editor.spellcheck}
           onChange={onChange}
           onLoaded={(identical, raw) => {
             if (identical || loaded.storedBody === null) return;
