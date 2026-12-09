@@ -15,6 +15,9 @@ param(
   [int]$Rounds = 10,
   # Memory and CPU only: never shows the window (does not take the focus from the user).
   [switch]$MemoryOnly,
+  # Economy mode (M3) in test mode: the screen is closed 3 s after starting hidden.
+  # Measures memory after that and, without -MemoryOnly, the time to reopen it.
+  [switch]$Economy,
   # Experiment only: extra WebView2 browser arguments via the runtime's env var.
   [string]$WebViewArgs = ''
 )
@@ -95,10 +98,12 @@ $dataDir = Join-Path $PSScriptRoot ("..\__e2e_tmp__\measure-" + [guid]::NewGuid(
 New-Item -ItemType Directory -Force $dataDir | Out-Null
 $env:NEXNOTES_DATA_DIR = $dataDir
 $env:NEXNOTES_HOTKEY = 'Ctrl+Shift+/'
+if ($Economy) { $env:NEXNOTES_ECONOMY_SECONDS = '3' }
 if ($WebViewArgs) { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $WebViewArgs }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $proc = Start-Process $Exe -PassThru
 Remove-Item Env:NEXNOTES_HOTKEY, Env:NEXNOTES_DATA_DIR
+if ($Economy) { Remove-Item Env:NEXNOTES_ECONOMY_SECONDS }
 if ($WebViewArgs) { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS }
 try {
   $hwnd = [IntPtr]::Zero
@@ -122,7 +127,23 @@ try {
   $cpuPct = [math]::Round(($t1 - $t0) / (10000 * [Environment]::ProcessorCount) * 100, 3)
 
   $times = @(); $focusOk = 0
-  if ($MemoryOnly) { $Rounds = 0; $open = [pscustomobject]@{ PrivadaMB = 'n/d'; WorkingSetMB = 'n/d' } }
+  if ($MemoryOnly -or $Economy) { $Rounds = 0; $open = [pscustomobject]@{ PrivadaMB = 'n/d'; WorkingSetMB = 'n/d' } }
+  $reopenMs = 'n/d'
+  if ($Economy -and -not $MemoryOnly) {
+    # The window was destroyed: the hotkey builds a new one (new handle).
+    $w = [Diagnostics.Stopwatch]::StartNew()
+    Send-Hotkey
+    $h2 = [IntPtr]::Zero
+    while ($w.ElapsedMilliseconds -lt 5000) {
+      $h2 = [NN]::Find($proc.Id, 'NexNotes')
+      if ($h2 -ne [IntPtr]::Zero -and [NN]::IsWindowVisible($h2) -and [NN]::GetForegroundWindow() -eq $h2) { break }
+      Start-Sleep -Milliseconds 5
+    }
+    $reopenMs = [math]::Round($w.Elapsed.TotalMilliseconds, 1)
+    Start-Sleep -Milliseconds 800
+    $open = Get-MemMB $proc.Id
+    Send-Hotkey
+  }
   for ($i = 0; $i -lt $Rounds; $i++) {
     $w = [Diagnostics.Stopwatch]::StartNew()
     Send-Hotkey
@@ -154,6 +175,8 @@ try {
     'Atalho até visível+foco, mediana (ms)' = [math]::Round($sorted[[int]($sorted.Count / 2)], 1)
     'Atalho até visível+foco, pior (ms)'    = [math]::Round($sorted[-1], 1)
     'Rodadas com foco'             = "$focusOk de $Rounds"
+    'Modo econômico (teste)'       = if ($Economy) { 'ligado: tela fechada 3 s depois de esconder' } else { 'desligado' }
+    'Reabrir depois do modo econômico (ms)' = $reopenMs
   } | Format-List
   'Processos com a janela escondida:'
   $detail | Sort-Object PrivadaMB -Descending | Format-Table -AutoSize

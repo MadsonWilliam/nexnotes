@@ -1,6 +1,12 @@
 //! Show/hide behaviour of the floating main window.
 
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+use crate::prefs::{self, Place, Rect};
+use crate::shell::shell;
 
 pub const MAIN: &str = "main";
 
@@ -24,13 +30,150 @@ fn main_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     app.get_webview_window(MAIN)
 }
 
-pub fn show<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(w) = main_window(app) {
-        set_memory_low(&w, false);
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+/// Default size from tauri.conf.json, in physical pixels for `scale`.
+fn default_size<R: Runtime>(app: &AppHandle<R>, scale: f64) -> (u32, u32) {
+    let c = app.config().app.windows.first();
+    let (w, h) = c.map(|c| (c.width, c.height)).unwrap_or((440.0, 640.0));
+    ((w * scale).round() as u32, (h * scale).round() as u32)
+}
+
+/// Puts the window on the monitor under the mouse: where it was last time on
+/// that monitor, or centred there (BLUEPRINT, section 2).
+fn place_for_cursor<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
+    let Ok(cursor) = w.cursor_position() else {
+        return;
+    };
+    let monitor = w
+        .monitor_from_point(cursor.x, cursor.y)
+        .ok()
+        .flatten()
+        .or_else(|| w.current_monitor().ok().flatten());
+    let Some(m) = monitor else { return };
+    let name = m.name().cloned().unwrap_or_default();
+    let area = m.work_area();
+    let area = Rect {
+        x: area.position.x,
+        y: area.position.y,
+        w: area.size.width,
+        h: area.size.height,
+    };
+    // Already on this monitor and visible: leave it where the user put it.
+    if w.is_visible().unwrap_or(false)
+        && w.current_monitor()
+            .ok()
+            .flatten()
+            .and_then(|c| c.name().cloned())
+            .as_deref()
+            == Some(name.as_str())
+    {
+        return;
     }
+    let saved = shell(app).lock().places.get(&name).copied();
+    let r = prefs::place_on(area, saved, default_size(app, m.scale_factor()));
+    // Position first: moving onto a monitor with another DPI rescales the window,
+    // so the size is set once it is already there (review M3-1).
+    let _ = w.set_position(PhysicalPosition::new(r.x, r.y));
+    let _ = w.set_size(PhysicalSize::new(r.w, r.h));
+}
+
+/// Remembers where the window is on its monitor (saved on hide, never polled).
+fn remember_place<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
+    let (Ok(pos), Ok(size), Ok(Some(m))) =
+        // Inner size: the same measure `set_size` restores.
+        (w.outer_position(), w.inner_size(), w.current_monitor())
+    else {
+        return;
+    };
+    let Some(name) = m.name().cloned() else {
+        return;
+    };
+    let place = Place {
+        x: pos.x,
+        y: pos.y,
+        w: size.width,
+        h: size.height,
+    };
+    let sh = shell(app);
+    let places = {
+        let mut s = sh.lock();
+        if s.places.get(&name) == Some(&place) {
+            return;
+        }
+        prefs::remember_place(&mut s.places, &name, place);
+        s.places.clone()
+    };
+    let storage = app.state::<crate::commands::Storage>();
+    if let Ok(db) = storage.get() {
+        std::thread::spawn(move || {
+            let _ = prefs::save_places(&db, &places);
+        });
+    }
+}
+
+fn reveal<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
+    shell(app).arm_economy(false);
+    set_memory_low(w, false);
+    place_for_cursor(app, w);
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
+pub fn show<R: Runtime>(app: &AppHandle<R>) {
+    {
+        // `destroy()` finishes later: wait for the Destroyed event, then build (review M3-4).
+        let sh = shell(app);
+        let mut s = sh.lock();
+        if s.unloading {
+            s.show_after_unload = true;
+            return;
+        }
+    }
+    match main_window(app) {
+        Some(w) => reveal(app, &w),
+        None => create_then_show(app),
+    }
+}
+
+/// Economy mode closed the window: build it again from tauri.conf.json.
+/// Off the UI thread: the Tauri docs warn that building a window deadlocks on
+/// Windows inside synchronous handlers.
+fn create_then_show<R: Runtime>(app: &AppHandle<R>) {
+    let sh = shell(app);
+    {
+        let mut s = sh.lock();
+        if s.creating {
+            return;
+        }
+        s.creating = true;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let config = app.config().app.windows.first().cloned();
+        let built = config.and_then(|c| {
+            WebviewWindowBuilder::from_config(&app, &c)
+                .ok()?
+                .build()
+                .ok()
+        });
+        {
+            let sh = shell(&app);
+            let mut s = sh.lock();
+            s.creating = false;
+            if built.is_none() {
+                s.pending = None; // nothing will take it: don't run it on some later open
+            }
+        }
+        if let Some(w) = built {
+            apply_window_prefs(&app, &w);
+            let h = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(w) = main_window(&h) {
+                    reveal(&h, &w);
+                }
+            });
+        }
+    });
 }
 
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
@@ -41,8 +184,46 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
 
 /// Hides and lets the WebView drop caches while nobody looks at it (D-020, M1).
 pub fn hide_window<R: Runtime>(w: &WebviewWindow<R>) {
+    let app = w.app_handle();
+    if w.is_visible().unwrap_or(false) {
+        remember_place(app, w);
+    }
     let _ = w.hide();
     set_memory_low(w, true);
+    shell(app).arm_economy(true);
+}
+
+/// Economy mode: the screen confirmed its save; close the window for real
+/// (its WebView2 processes exit). Only if it is still hidden and nothing
+/// re-armed the timer since the request (`generation`).
+pub fn unload<R: Runtime>(app: &AppHandle<R>, generation: u64) {
+    let Some(w) = main_window(app) else { return };
+    if w.is_visible().unwrap_or(true) || shell(app).timer.generation() != generation {
+        return;
+    }
+    shell(app).lock().unloading = true;
+    if w.destroy().is_err() {
+        shell(app).lock().unloading = false;
+    }
+}
+
+/// The main window is really gone (economy mode): show it again if asked meanwhile.
+pub fn on_destroyed<R: Runtime>(app: &AppHandle<R>) {
+    let again = {
+        let sh = shell(app);
+        let mut s = sh.lock();
+        s.unloading = false;
+        std::mem::take(&mut s.show_after_unload)
+    };
+    if again {
+        show(app);
+    }
+}
+
+/// Preferences that live on the native window.
+pub fn apply_window_prefs<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
+    let on_top = shell(app).lock().window.always_on_top;
+    let _ = w.set_always_on_top(on_top);
 }
 
 /// WebView2 memory target: Low while hidden, Normal while shown.
@@ -72,7 +253,14 @@ pub fn set_memory_low<R: Runtime>(w: &WebviewWindow<R>, low: bool) {
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
-    let Some(w) = main_window(app) else { return };
+    if shell(app).lock().unloading {
+        show(app);
+        return;
+    }
+    let Some(w) = main_window(app) else {
+        show(app);
+        return;
+    };
     let visible = w.is_visible().unwrap_or(false);
     let focused = w.is_focused().unwrap_or(false);
     match decide(visible, focused) {

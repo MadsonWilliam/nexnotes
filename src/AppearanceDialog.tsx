@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Button, Segmented, Slider } from "./ui/controls";
 import { Dialog, Select } from "./ui/overlays";
 import { DIRECTIONS, type DirectionId } from "./theme/palettes";
-import { OPACITY_MIN, type Effect, type Mode } from "./theme/theme";
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, OPACITY_MIN, type Corners, type Density, type Effect, type Mode, type TextFont, type TextWidth } from "./theme/theme";
 import type { UseAppearance } from "./theme/useAppearance";
 
 const MODES: { value: Mode; label: string }[] = [
@@ -17,6 +17,26 @@ const EFFECTS: { value: Effect; label: string; hint?: string }[] = [
   { value: "acrylic", label: "Acrylic", hint: "pode pesar ao arrastar" },
 ];
 
+const FONTS: { value: TextFont; label: string }[] = [
+  { value: "inter", label: "Inter" },
+  { value: "system", label: "Do Windows" },
+  { value: "mono", label: "Monoespaçada" },
+];
+const WIDTHS: { value: TextWidth; label: string }[] = [
+  { value: "narrow", label: "Estreita" },
+  { value: "medium", label: "Média" },
+  { value: "full", label: "Toda a janela" },
+];
+const DENSITIES: { value: Density; label: string }[] = [
+  { value: "compact", label: "Compacta" },
+  { value: "normal", label: "Normal" },
+  { value: "comfortable", label: "Confortável" },
+];
+const CORNERS: { value: Corners; label: string }[] = [
+  { value: "round", label: "Arredondados" },
+  { value: "square", label: "Retos" },
+];
+
 export function AppearanceDialog({
   open,
   onOpenChange,
@@ -28,13 +48,22 @@ export function AppearanceDialog({
   look: UseAppearance;
   onShowcase: () => void;
 }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Aparência" description="Tudo é salvo ao escolher.">
+      <AppearanceSection look={look} onShowcase={onShowcase} />
+    </Dialog>
+  );
+}
+
+/** Theme, colours and the note's text: the first group of Settings. */
+export function AppearanceSection({ look, onShowcase }: { look: UseAppearance; onShowcase: () => void }) {
   const { appearance: a, dark, update, notices, saveError } = look;
   const colorId = useId();
   const dirName = useId();
   const palette = DIRECTIONS[a.direction][dark ? "dark" : "light"];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Aparência" description="Tudo é salvo ao escolher.">
+    <>
       <Segmented label="Tema" value={a.mode} options={MODES} onChange={(mode) => update({ mode })} />
 
       <fieldset className="nn-segmented">
@@ -83,6 +112,12 @@ export function AppearanceDialog({
 
       <Select label="Transparência" value={a.effect} options={EFFECTS} onChange={(effect) => update({ effect })} />
       <Slider label="Opacidade do fundo" value={a.opacity} min={OPACITY_MIN} max={100} unit="%" onChange={(opacity) => update({ opacity })} />
+      <Segmented label="Cantos" value={a.corners} options={CORNERS} onChange={(corners) => update({ corners })} />
+
+      <Select label="Fonte do texto" value={a.font} options={FONTS} onChange={(font) => update({ font })} />
+      <Slider label="Tamanho do texto" value={a.fontSize} min={FONT_SIZE_MIN} max={FONT_SIZE_MAX} unit=" px" onChange={(fontSize) => update({ fontSize })} />
+      <Segmented label="Largura do texto" value={a.width} options={WIDTHS} onChange={(width) => update({ width })} />
+      <Segmented label="Densidade" value={a.density} options={DENSITIES} onChange={(density) => update({ density })} />
 
       {saveError && (
         <p className="nn-hint nn-hint-warn" role="alert">
@@ -93,6 +128,6 @@ export function AppearanceDialog({
       <div className="nn-row nn-row-end">
         <Button onClick={onShowcase}>Ver componentes</Button>
       </div>
-    </Dialog>
+    </>
   );
 }

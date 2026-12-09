@@ -95,6 +95,7 @@ describe("appearance settings", () => {
       DEFAULT_APPEARANCE.opacity === 100 ? { ...DEFAULT_APPEARANCE, opacity: 60 } : DEFAULT_APPEARANCE,
     );
     expect(sanitizeAppearance({ direction: "ember", mode: "dark", effect: "mica", opacity: 85.4, accent: "#abc" })).toEqual({
+      ...DEFAULT_APPEARANCE,
       direction: "ember",
       mode: "dark",
       effect: "mica",
@@ -102,6 +103,17 @@ describe("appearance settings", () => {
       accent: "#AABBCC",
     });
     expect(sanitizeAppearance({ opacity: Number.NaN }).opacity).toBe(100);
+  });
+
+  it("text options (M3): bad values fall back, size is clamped", () => {
+    const a = sanitizeAppearance({ font: "comic", fontSize: 99, width: "huge", density: 2, corners: "square" });
+    expect(a).toMatchObject({ font: "inter", fontSize: 22, width: "full", density: "normal", corners: "square" });
+    expect(sanitizeAppearance({ fontSize: 3.2 }).fontSize).toBe(12);
+    const v = buildTokens({ ...DEFAULT_APPEARANCE, font: "mono", width: "narrow", density: "compact", corners: "square", fontSize: 18 }, true).vars;
+    expect(v["--nn-text-font"]).toMatch(/JetBrains Mono/);
+    expect(v["--nn-text-max"]).toBe("560px");
+    expect(v["--nn-text-size"]).toBe("18px");
+    expect(v["--nn-radius"]).toBe("0px");
   });
 
   it("opacity below 100 makes the background translucent", () => {

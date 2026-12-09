@@ -76,10 +76,20 @@ function CodeBlockView({ node, updateAttributes, editor }: ReactNodeViewProps) {
         </button>
       </div>
       <pre>
+        {/* Line numbers (Settings > Editor): shown by CSS only when on. */}
+        <span className="nn-code-lines" contentEditable={false} aria-hidden="true">
+          {lineNumbers(node.textContent)}
+        </span>
         <NodeViewContent<"code"> as="code" className={language ? `language-${language}` : undefined} />
       </pre>
     </NodeViewWrapper>
   );
+}
+
+/** "1\n2\n3" for a 3-line block (a trailing newline counts as a line, like the editor shows). */
+export function lineNumbers(code: string): string {
+  const n = code.split("\n").length;
+  return Array.from({ length: n }, (_, i) => i + 1).join("\n");
 }
 
 /**

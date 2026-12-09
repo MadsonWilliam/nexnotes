@@ -1,45 +1,19 @@
+mod autostart;
 mod commands;
 mod db;
 mod hotkey;
+mod prefs;
+mod shell;
 mod window;
 
-use serde::Serialize;
 use tauri::{
-    AppHandle, Manager, State, WindowEvent,
+    AppHandle, Manager, RunEvent, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-/// Default global shortcut (D-001). Becomes configurable in M3.
-const DEFAULT_HOTKEY: &str = "Alt+/";
-/// Dev/test override, e.g. to measure while another app (Raycast) holds Alt+/.
-const HOTKEY_ENV: &str = "NEXNOTES_HOTKEY";
-
-/// What the screen needs to know about the global shortcut.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HotkeyStatus {
-    shortcut: String,
-    /// Human message in pt-BR when the shortcut could not be registered.
-    error: Option<String>,
-}
-
-fn chosen_hotkey(env_value: Option<String>) -> String {
-    env_value
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| DEFAULT_HOTKEY.to_string())
-}
-
-fn hotkey_error_message(shortcut: &str, err: &hotkey::HotkeyError) -> String {
-    match err {
-        hotkey::HotkeyError::AlreadyInUse => format!(
-            "O atalho {shortcut} já está sendo usado por outro programa (por exemplo, o Raycast). \
-             Feche o outro programa ou troque o atalho dele e abra o NexNotes de novo."
-        ),
-        other => format!("Não foi possível usar o atalho {shortcut}: {other}."),
-    }
-}
+use crate::hotkey::Slot;
+use crate::shell::{HotkeyStatus, shell};
 
 fn wants_quit(args: &[String]) -> bool {
     // Whether the plugin includes argv[0] or not, no program is called "--quit".
@@ -51,23 +25,37 @@ fn hide_window(app: AppHandle) {
     window::hide(&app);
 }
 
+/// The global shortcut's status (the screen shows its error, if any).
 #[tauri::command]
-fn hotkey_status(status: State<'_, HotkeyStatus>) -> HotkeyStatus {
-    status.inner().clone()
+fn hotkey_status(app: AppHandle) -> Option<HotkeyStatus> {
+    shell(&app).lock().global.clone()
 }
 
-fn setup_tray(app: &tauri::App, shortcut: &str) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Abrir NexNotes", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+const TRAY: &str = "main";
 
-    TrayIconBuilder::with_id("main")
+pub(crate) fn update_tray_tooltip(app: &AppHandle) {
+    let shortcut = shell(app).global_shortcut();
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_tooltip(Some(format!("NexNotes ({shortcut})")));
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Abrir NexNotes", true, None::<&str>)?;
+    let new_note = MenuItem::with_id(app, "new", "Nova nota", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Configurações", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &new_note, &settings, &quit])?;
+
+    TrayIconBuilder::with_id(TRAY)
         .icon(app.default_window_icon().cloned().expect("bundle icon"))
-        .tooltip(format!("NexNotes ({shortcut})"))
+        .tooltip("NexNotes")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => window::show(app),
+            "new" => open_with(app, "capture"),
+            "settings" => open_with(app, "settings"),
             // Never exit before the screen confirms its last save (E02).
             "quit" => commands::request_quit(app),
             _ => {}
@@ -86,30 +74,53 @@ fn setup_tray(app: &tauri::App, shortcut: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-fn setup_hotkey(app: &tauri::App, shortcut: &str) -> HotkeyStatus {
-    let handle = app.handle().clone();
-    let result = hotkey::parse(shortcut).and_then(|spec| {
-        hotkey::spawn_listener(spec, move || {
-            let h = handle.clone();
-            // Window calls must run on the main (UI) thread.
-            let _ = handle.run_on_main_thread(move || window::toggle(&h));
-        })
+/// Shows the window and asks the screen for an action (new note, settings).
+fn open_with(app: &AppHandle, action: &'static str) {
+    shell(app).request_action(app, action);
+    window::show(app);
+}
+
+fn on_hotkey(app: &AppHandle, slot: Slot) {
+    let h = app.clone();
+    // Window calls must run on the main (UI) thread.
+    let _ = app.run_on_main_thread(move || match slot {
+        Slot::Main => window::toggle(&h),
+        Slot::Capture => open_with(&h, "capture"),
     });
-    HotkeyStatus {
-        shortcut: shortcut.to_string(),
-        error: result.err().map(|e| hotkey_error_message(shortcut, &e)),
+}
+
+/// Registers the saved shortcuts. A failure is shown on screen, never fatal.
+fn setup_hotkeys(app: &tauri::App) {
+    let sh = shell(app.handle());
+    let handle = app.handle().clone();
+    match hotkey::Service::start(move |slot| on_hotkey(&handle, slot)) {
+        Ok(service) => sh.set_service(service),
+        Err(e) => eprintln!("NexNotes: atalhos indisponíveis: {e}"),
     }
+    let global = sh.global_shortcut();
+    let status = HotkeyStatus {
+        error: sh.register(Slot::Main, Some(&global)).err(),
+        shortcut: global,
+    };
+    let capture = sh.lock().hotkeys.capture.clone();
+    let capture = capture.map(|c| HotkeyStatus {
+        error: sh.register(Slot::Capture, Some(&c)).err(),
+        shortcut: c,
+    });
+    let mut s = sh.lock();
+    s.global = Some(status);
+    s.capture = capture;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // Must be the first plugin (Tauri docs). A second launch just shows the window.
         // `nexnotes.exe --quit` asks the running app to save and exit (same path as the tray).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if wants_quit(&args) {
                 commands::request_quit(app);
-            } else {
+            } else if !args.iter().any(|a| a == autostart::ARG) {
                 window::show(app);
             }
         }))
@@ -141,6 +152,13 @@ pub fn run() {
             commands::setting_get,
             commands::setting_set,
             commands::window_set_effect,
+            commands::prefs_get,
+            commands::prefs_set_hotkeys,
+            commands::prefs_set_window,
+            commands::prefs_set_system,
+            commands::unload_ready,
+            commands::pending_action_take,
+            commands::open_data_dir,
         ])
         .setup(|app| {
             // Reaching setup means we are the first instance: with `--quit` and no
@@ -150,32 +168,68 @@ pub fn run() {
             }
             // Storage first: the screen asks for the last note as soon as it loads.
             let storage = commands::open_storage(app.handle());
+            let db = storage.get().ok();
+            let test_data = std::env::var_os(commands::DATA_DIR_ENV).is_some_and(|v| !v.is_empty());
+            let dir = commands::data_dir(app.handle()).ok();
+            app.manage(shell::Shell::new(db.as_deref(), dir, test_data));
             app.manage(storage);
-            let shortcut = chosen_hotkey(std::env::var(HOTKEY_ENV).ok());
-            setup_tray(app, &shortcut)?;
-            let status = setup_hotkey(app, &shortcut);
-            let failed = status.error.is_some();
-            app.manage(status);
+            setup_tray(app)?;
+            setup_hotkeys(app);
+            update_tray_tooltip(app.handle());
+            shell::spawn_economy_thread(app.handle().clone());
+            let sh = app.handle().clone();
+            std::thread::spawn(move || shell(&sh).sync_autostart());
+            let failed = shell(app.handle())
+                .lock()
+                .global
+                .as_ref()
+                .is_some_and(|g| g.error.is_some());
+            if let Some(w) = app.get_webview_window(window::MAIN) {
+                window::apply_window_prefs(app.handle(), &w);
+            }
             if failed {
                 // Without a hotkey the app would be invisible: open it so the user sees why.
                 window::show(app.handle());
             } else if let Some(w) = app.get_webview_window(window::MAIN) {
                 // Starts hidden: low memory until the first Alt + /.
                 window::set_memory_low(&w, true);
+                shell(app.handle()).arm_economy(true);
             }
             Ok(())
         })
         .on_window_event(|win, event| {
-            // Closing the window only hides it; "Sair" in the tray quits.
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && win.label() == window::MAIN
-            {
-                api.prevent_close();
-                window::hide(win.app_handle());
+            if win.label() != window::MAIN {
+                return;
+            }
+            match event {
+                // Closing the window only hides it; "Sair" in the tray quits.
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    window::hide(win.app_handle());
+                }
+                // "Esconder ao perder o foco" (the screen saves on blur by itself).
+                WindowEvent::Focused(false) => {
+                    let app = win.app_handle();
+                    if shell(app).lock().window.hide_on_blur && win.is_visible().unwrap_or(false) {
+                        window::hide(app);
+                    }
+                }
+                WindowEvent::Destroyed => window::on_destroyed(win.app_handle()),
+                _ => {}
             }
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running NexNotes");
+    app.run(|_app, event| {
+        // Economy mode closes the only window: that must not end the app.
+        // "Sair" goes through `AppHandle::exit`, which carries an exit code.
+        if let RunEvent::ExitRequested {
+            code: None, api, ..
+        } = event
+        {
+            api.prevent_exit();
+        }
+    });
 }
 
 #[cfg(test)]
@@ -184,14 +238,7 @@ mod tests {
 
     #[test]
     fn default_hotkey_parses() {
-        assert!(hotkey::parse(DEFAULT_HOTKEY).is_ok());
-    }
-
-    #[test]
-    fn env_override_is_optional() {
-        assert_eq!(chosen_hotkey(None), DEFAULT_HOTKEY);
-        assert_eq!(chosen_hotkey(Some("  ".into())), DEFAULT_HOTKEY);
-        assert_eq!(chosen_hotkey(Some(" Ctrl+Alt+/ ".into())), "Ctrl+Alt+/");
+        assert!(hotkey::parse(prefs::DEFAULT_HOTKEY).is_ok());
     }
 
     #[test]
@@ -201,11 +248,5 @@ mod tests {
         assert!(!wants_quit(&a(&["nexnotes.exe"])));
         assert!(wants_quit(&a(&["--quit"])), "with or without argv[0]");
         assert!(!wants_quit(&a(&["nexnotes.exe", "--quitx"])));
-    }
-
-    #[test]
-    fn in_use_message_is_human() {
-        let msg = hotkey_error_message("Alt+/", &hotkey::HotkeyError::AlreadyInUse);
-        assert!(msg.contains("Alt+/") && msg.contains("outro programa"));
     }
 }

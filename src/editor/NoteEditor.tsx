@@ -15,6 +15,8 @@ type Props = {
   /** Stored Markdown of that note ("" for a new one). */
   markdown: string;
   editable: boolean;
+  /** Settings > Editor (M3); on by default. */
+  spellcheck?: boolean;
   onChange: (markdown: string) => void;
   /**
    * After loading: does the stored text survive the editor unchanged?
@@ -91,7 +93,7 @@ export function loadMarkdown(editor: Editor, markdown: string): { raw: boolean }
   }
 }
 
-export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, onSerializeError, onStats, onOpenLink, onEditor }: Props) {
+export function NoteEditor({ noteKey, markdown, editable, spellcheck = true, onChange, onLoaded, onSerializeError, onStats, onOpenLink, onEditor }: Props) {
   // Callbacks change every render; the editor is created once.
   const cb = useRef({ onChange, onLoaded, onSerializeError, onStats, onOpenLink });
   useLayoutEffect(() => {
@@ -120,7 +122,8 @@ export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, on
         "aria-label": "Texto da nota",
         role: "textbox",
         "aria-multiline": "true",
-        spellcheck: "true",
+        // spellcheck: set by the effect below (Settings > Editor), not here, so
+        // ProseMirror never resets it on update.
       },
       transformPastedHTML: cleanPastedHtml,
       handleClick: (_view, _pos, event) => {
@@ -162,6 +165,10 @@ export function NoteEditor({ noteKey, markdown, editable, onChange, onLoaded, on
     editor.setEditable(editable, false);
     if (editable) focusEditorNow(editor, "end");
   }, [editor, editable]);
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dom.setAttribute("spellcheck", spellcheck ? "true" : "false");
+  }, [editor, spellcheck]);
 
   useEffect(() => {
     onEditor?.(editor);

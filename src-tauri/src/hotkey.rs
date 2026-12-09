@@ -8,12 +8,16 @@
 //! answers AltGr+Q for "/". See D-014.
 
 use std::fmt;
+use std::sync::{Mutex, mpsc};
 
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardLayout, MAPVK_VK_TO_VSC, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
-    MapVirtualKeyExW, RegisterHotKey, ToUnicodeEx,
+    MapVirtualKeyExW, RegisterHotKey, ToUnicodeEx, UnregisterHotKey,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_APP, WM_HOTKEY,
+};
 
 /// Modifier flags, mirroring Win32 `MOD_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -39,6 +43,8 @@ pub enum HotkeyError {
     BadKey(String),
     KeyNotOnLayout(char),
     AlreadyInUse,
+    /// The shortcut thread is not running (should not happen).
+    Stopped,
 }
 
 impl fmt::Display for HotkeyError {
@@ -50,6 +56,7 @@ impl fmt::Display for HotkeyError {
             Self::BadKey(k) => write!(f, "tecla inválida: {k}"),
             Self::KeyNotOnLayout(c) => write!(f, "a tecla '{c}' não existe no teclado atual"),
             Self::AlreadyInUse => write!(f, "o atalho já está em uso por outro programa"),
+            Self::Stopped => write!(f, "o serviço de atalhos parou"),
         }
     }
 }
@@ -139,6 +146,13 @@ where
     None
 }
 
+/// The physical combination Windows would register (virtual key, MOD_* mask):
+/// two texts like "Alt+?" and "Alt+Shift+/" can be the same keys (review M3-9).
+pub fn physical(spec: HotkeySpec) -> Result<(u32, u32), HotkeyError> {
+    let (vk, shift_state) = resolve_key(spec.key)?;
+    Ok((vk, win32_modifiers(spec.mods, shift_state)))
+}
+
 /// Resolves the character to (virtual key, shift state) on the active layout.
 fn resolve_key(key: char) -> Result<(u32, u8), HotkeyError> {
     let mut buf = [0u16; 2];
@@ -165,46 +179,130 @@ fn resolve_key(key: char) -> Result<(u32, u8), HotkeyError> {
     find_key(units[0], types).ok_or(HotkeyError::KeyNotOnLayout(key))
 }
 
-/// Registers the hotkey on a dedicated thread and calls `on_press` for every press.
-/// The thread blocks in `GetMessageW` (no polling, ~0 % CPU). Returns once the
-/// registration succeeded or failed.
-pub fn spawn_listener<F>(spec: HotkeySpec, on_press: F) -> Result<(), HotkeyError>
-where
-    F: Fn() + Send + 'static,
-{
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::Builder::new()
-        .name("nexnotes-hotkey".into())
-        .spawn(move || {
-            let registered = resolve_key(spec.key).and_then(|(vk, shift_state)| {
-                let mods = win32_modifiers(spec.mods, shift_state);
-                // SAFETY: a null HWND binds the hotkey to this thread's message queue.
-                let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), 1, mods, vk) };
-                if ok == 0 {
-                    Err(HotkeyError::AlreadyInUse)
-                } else {
-                    Ok(())
+/// Which global shortcut fired. The value is the Win32 hotkey id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+    /// Show/hide the window (Alt + / by default).
+    Main = 1,
+    /// Quick capture: show the window on a new note (M3, off by default).
+    Capture = 2,
+}
+
+impl Slot {
+    fn from_id(id: usize) -> Option<Self> {
+        match id {
+            1 => Some(Self::Main),
+            2 => Some(Self::Capture),
+            _ => None,
+        }
+    }
+}
+
+struct Request {
+    slot: Slot,
+    spec: Option<HotkeySpec>,
+    reply: mpsc::Sender<Result<(), HotkeyError>>,
+}
+
+/// Owns the global shortcuts on one dedicated thread. The thread blocks in
+/// `GetMessageW` (no polling, ~0 % CPU) and is woken by a posted message to
+/// change a shortcut, so a new shortcut works at once, without restarting.
+pub struct Service {
+    thread_id: u32,
+    tx: mpsc::Sender<Request>,
+    lock: Mutex<()>,
+}
+
+const WM_CHANGE: u32 = WM_APP + 1;
+
+fn register(slot: Slot, spec: HotkeySpec) -> Result<(), HotkeyError> {
+    let (vk, shift_state) = resolve_key(spec.key)?;
+    let mods = win32_modifiers(spec.mods, shift_state);
+    // SAFETY: a null HWND binds the hotkey to this thread's message queue.
+    let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), slot as i32, mods, vk) };
+    if ok == 0 {
+        Err(HotkeyError::AlreadyInUse)
+    } else {
+        Ok(())
+    }
+}
+
+fn unregister(slot: Slot) {
+    // SAFETY: unregistering an id this thread may or may not hold is harmless.
+    unsafe { UnregisterHotKey(std::ptr::null_mut(), slot as i32) };
+}
+
+impl Service {
+    /// Starts the thread; `on_press` runs on it for every press.
+    pub fn start<F>(on_press: F) -> std::io::Result<Self>
+    where
+        F: Fn(Slot) + Send + 'static,
+    {
+        let (tx, rx) = mpsc::channel::<Request>();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("nexnotes-hotkey".into())
+            .spawn(move || {
+                // SAFETY: plain Win32 calls on this thread. PeekMessageW creates the
+                // message queue before anyone posts to it.
+                let mut msg: MSG = unsafe { std::mem::zeroed() };
+                unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE) };
+                let _ = ready_tx.send(unsafe { GetCurrentThreadId() });
+                let mut current: [Option<HotkeySpec>; 3] = [None; 3];
+                loop {
+                    let r = unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) };
+                    if r <= 0 {
+                        break; // WM_QUIT or error
+                    }
+                    if msg.message == WM_HOTKEY {
+                        if let Some(slot) = Slot::from_id(msg.wParam) {
+                            on_press(slot);
+                        }
+                    } else if msg.message == WM_CHANGE {
+                        while let Ok(req) = rx.try_recv() {
+                            let i = req.slot as usize;
+                            let old = current[i];
+                            unregister(req.slot);
+                            let result = match req.spec {
+                                None => Ok(()),
+                                Some(spec) => register(req.slot, spec),
+                            };
+                            if result.is_ok() {
+                                current[i] = req.spec;
+                            } else if let Some(o) = old {
+                                // The new one failed: keep the shortcut that worked.
+                                let _ = register(req.slot, o);
+                            }
+                            let _ = req.reply.send(result);
+                        }
+                    }
                 }
-            });
-            let failed = registered.is_err();
-            let _ = tx.send(registered);
-            if failed {
-                return;
-            }
-            // SAFETY: MSG is plain data; GetMessageW fills it.
-            let mut msg: MSG = unsafe { std::mem::zeroed() };
-            loop {
-                let r = unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) };
-                if r <= 0 {
-                    break; // WM_QUIT or error
-                }
-                if msg.message == WM_HOTKEY {
-                    on_press();
-                }
-            }
+            })?;
+        let thread_id = ready_rx
+            .recv()
+            .map_err(|_| std::io::Error::other("hotkey thread did not start"))?;
+        Ok(Self {
+            thread_id,
+            tx,
+            lock: Mutex::new(()),
         })
-        .map_err(|_| HotkeyError::AlreadyInUse)?;
-    rx.recv().unwrap_or(Err(HotkeyError::AlreadyInUse))
+    }
+
+    /// Sets (or with `None` removes) one shortcut. On failure the previous
+    /// shortcut of that slot stays registered.
+    pub fn set(&self, slot: Slot, spec: Option<HotkeySpec>) -> Result<(), HotkeyError> {
+        let _one_at_a_time = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let (reply, answer) = mpsc::channel();
+        self.tx
+            .send(Request { slot, spec, reply })
+            .map_err(|_| HotkeyError::Stopped)?;
+        // SAFETY: posting to a thread id we own; fails only if the thread is gone.
+        let posted = unsafe { PostThreadMessageW(self.thread_id, WM_CHANGE, 0, 0) };
+        if posted == 0 {
+            return Err(HotkeyError::Stopped);
+        }
+        answer.recv().unwrap_or(Err(HotkeyError::Stopped))
+    }
 }
 
 #[cfg(test)]

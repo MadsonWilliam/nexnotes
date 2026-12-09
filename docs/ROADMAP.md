@@ -10,7 +10,7 @@ Cada entrega só começa com a anterior fechada. Cada uma mede o orçamento de d
 | **E03** | Design system: cor própria (Iris), escuro/claro/sistema, transparência, componentes base, vitrine | Média | E01 | ✅ Entregue (0.3.0, PR #5) |
 | **M1** | Editor: primeira linha título, atalhos Markdown, menu `/`, código com cores e copiar, spoiler, marca-texto, tarefas, avisos, barra de formatação, colar limpo | Alta | E02, E03 | Entregue (0.4.0) |
 | **M2** | Organização: Ctrl + K, Ctrl + P com busca no texto todo, fixar, tags, voltar/avançar, duplicar, Lixeira, histórico de versões | Alta | M1 | Entregue (0.5.0) |
-| **M3** | Personalização: tela de Configurações completa, atalhos editáveis, posição por monitor, iniciar com o Windows, modo econômico | Média | M2 | Planejada |
+| **M3** | Personalização: tela de Configurações completa, atalhos editáveis, posição por monitor, iniciar com o Windows, modo econômico | Alta (D-057) | M2 | Concluído (0.6.0), aguardando ok do dono |
 | **M4** | Segurança dos dados: backup automático, exportar/importar Markdown, recuperação do banco | **Crítica** | M2 | Planejada |
 | **M5** | Versão 1.0: releases no GitHub, winget, atualização automática, revisão final de desempenho, acessibilidade e segurança | Alta | M3, M4 | Planejada |
 
@@ -47,7 +47,7 @@ Cada entrega só começa com a anterior fechada. Cada uma mede o orçamento de d
 - Paleta de comandos e busca, tags, navegação, Lixeira e histórico.
 - Teste de busca com 5 000 notas.
 
-### M3 Personalização (Média)
+### M3 Personalização (Alta, D-057)
 - Todas as opções do BLUEPRINT, seção 5, salvas ao escolher.
 
 ### M4 Segurança dos dados (Crítica)
