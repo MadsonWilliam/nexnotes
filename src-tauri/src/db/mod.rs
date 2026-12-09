@@ -5,11 +5,13 @@
 //! - locking_mode=EXCLUSIVE: a second process can never write the same file.
 //! - A corrupt file is renamed and kept, never deleted.
 
+pub mod backup;
 pub mod migrations;
 pub mod notes;
 pub mod search;
 pub mod settings;
 pub mod tags;
+pub mod transfer;
 pub mod versions;
 
 use std::fmt;

@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [0.7.0] - 2026-12-09
+
+### Adicionado
+- M4 Segurança dos dados: backup automático uma vez por dia, conferido, guardando 7 diárias e 4 semanais.
+- Cópia extra opcional numa pasta escolhida (OneDrive, outro disco, pendrive).
+- Restaurar backup (também da pasta extra, para um PC novo); o estado atual é guardado antes.
+- Exportar todas as notas em Markdown (uma pasta, um `.md` por nota) e importar arquivos `.md`/`.txt`.
+- Aba "Dados" nas Configurações.
+
 ## [0.6.0] - 2026-12-09
 
 ### Adicionado

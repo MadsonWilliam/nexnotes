@@ -198,6 +198,11 @@ fn set_last(tx: &rusqlite::Transaction<'_>, id: &str) -> rusqlite::Result<()> {
 
 /// Creates a note. Blank text is refused: an empty draft never becomes a row.
 pub fn create(db: &Db, body: &str) -> Result<Note, DbError> {
+    create_with(db, body, true)
+}
+
+/// `make_last`: false for imports, so the open note stays the one the app reopens.
+pub fn create_with(db: &Db, body: &str, make_last: bool) -> Result<Note, DbError> {
     if is_blank(body) {
         return Err(DbError::EmptyNote);
     }
@@ -214,7 +219,9 @@ pub fn create(db: &Db, body: &str) -> Result<Note, DbError> {
         |r| r.get(0),
     )?;
     tags::set(&tx, &id, body)?;
-    set_last(&tx, &id)?;
+    if make_last {
+        set_last(&tx, &id)?;
+    }
     tx.commit()?;
     Ok(Note {
         id,

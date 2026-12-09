@@ -6,8 +6,10 @@ import type { UseAppearance } from "./theme/useAppearance";
 import type { UsePrefs } from "./lib/usePrefs";
 import { ACTIONS, comboFromEvent, conflict, DEFAULT_KEYMAP, formatCombo, type Action } from "./lib/keymap";
 import { ECONOMY_MINUTES } from "./lib/prefs";
+import type { DataApi } from "./lib/data";
+import { DataSection } from "./DataSection";
 
-export type SettingsTab = "appearance" | "window" | "shortcuts" | "editor" | "system";
+export type SettingsTab = "appearance" | "window" | "shortcuts" | "editor" | "system" | "data";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "appearance", label: "Aparência" },
@@ -15,6 +17,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "shortcuts", label: "Atalhos" },
   { id: "editor", label: "Editor" },
   { id: "system", label: "Sistema" },
+  { id: "data", label: "Dados" },
 ];
 
 /** Settings (M3): every choice is saved at once, no "Salvar" button (BLUEPRINT, section 5). */
@@ -25,6 +28,9 @@ export function SettingsDialog({
   prefs,
   tab: initialTab = "appearance",
   onShowcase,
+  data,
+  onRestore,
+  onImported,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -32,6 +38,9 @@ export function SettingsDialog({
   prefs: UsePrefs;
   tab?: SettingsTab;
   onShowcase: () => void;
+  data: DataApi;
+  onRestore: (name: string) => Promise<void>;
+  onImported: (count: number) => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   /** A shortcut is being recorded: Esc cancels it instead of closing Settings (review M3-5). */
@@ -82,6 +91,7 @@ export function SettingsDialog({
         {tab === "shortcuts" && <ShortcutsSection prefs={prefs} onRecording={(r) => (recording.current = r)} />}
         {tab === "editor" && <EditorSection prefs={prefs} />}
         {tab === "system" && <SystemSection prefs={prefs} />}
+        {tab === "data" && <DataSection api={data} onRestore={onRestore} onImported={onImported} onOpenDataDir={prefs.openDataDir} />}
         {prefs.error && (
           <p className="nn-hint nn-hint-warn" role="alert">
             Não foi possível guardar a escolha: {prefs.error}
@@ -343,13 +353,7 @@ function SystemSection({ prefs }: { prefs: UsePrefs }) {
           onChange={(v) => prefs.setSystem({ economyMinutes: Number(v) })}
         />
       )}
-      <div className="nn-field">
-        <span className="nn-label">Dados</span>
-        <div className="nn-row">
-          <Button onClick={prefs.openDataDir}>Abrir pasta dos dados</Button>
-        </div>
-        <p className="nn-hint">Backup e exportar chegam na próxima versão.</p>
-      </div>
+      <p className="nn-hint">Backups, exportar e importar ficam em Dados.</p>
     </>
   );
 }
