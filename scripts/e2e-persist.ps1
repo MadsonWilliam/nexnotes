@@ -111,6 +111,11 @@ function Type-Text($app, [string]$keys) {
   }
   if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw [FocusLost]::new("foco saiu do NexNotes durante a digitação") }
 }
+# Esc hides the window on purpose: check the focus BEFORE the key only.
+function Send-Esc($app) {
+  if ([E2E]::GetForegroundWindow() -ne $app.Hwnd) { throw [FocusLost]::new("foco saiu do NexNotes antes do Esc") }
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+}
 function Wait-Exit($app, [int]$ms) { if (-not $app.Proc.WaitForExit($ms)) { throw "o app não fechou em $ms ms" } }
 function Query([string]$sql) {
   # ensure_ascii: \u escapes survive any console code page; ConvertFrom-Json decodes them.
@@ -202,7 +207,7 @@ try {
   New-Item -ItemType Directory -Force $data | Out-Null
   $app = Start-App -Economy; Show-App $app
   Type-Text $app "Antes de liberar"
-  Type-Text $app "{ESC}"                      # hides at once, saving on the way
+  Send-Esc $app                               # hides at once, saving on the way
   Start-Sleep -Seconds 6
   $closed = ([E2E]::Find($app.Proc.Id) -eq [IntPtr]::Zero)
   $procs = Tree-Count $app.Proc.Id
@@ -211,7 +216,7 @@ try {
   Start-Sleep -Milliseconds 1500
   Type-Text $app "^{END} e depois"
   Start-Sleep -Milliseconds 1200
-  Type-Text $app "{ESC}"
+  Send-Esc $app
   Start-Sleep -Seconds 6
   $closed2 = ([E2E]::Find($app.Proc.Id) -eq [IntPtr]::Zero)
   $sw = [Diagnostics.Stopwatch]::StartNew()
