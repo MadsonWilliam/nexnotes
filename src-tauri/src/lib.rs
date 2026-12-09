@@ -1,5 +1,6 @@
 mod autostart;
 mod commands;
+mod data;
 mod db;
 mod hotkey;
 mod prefs;
@@ -127,7 +128,10 @@ pub fn run() {
         // Ctrl+click on a link opens the browser (scope in capabilities: http, https, mailto;
         // http is allowed for intranet links, D-046).
         .plugin(tauri_plugin_opener::init())
+        // Folder and file pickers for backup, export and import (M4), opened from Rust only.
+        .plugin(tauri_plugin_dialog::init())
         .manage(commands::QuitGate::default())
+        .manage(data::Backups::default())
         .invoke_handler(tauri::generate_handler![
             hide_window,
             hotkey_status,
@@ -159,6 +163,14 @@ pub fn run() {
             commands::unload_ready,
             commands::pending_action_take,
             commands::open_data_dir,
+            data::backup_status,
+            data::backup_now,
+            data::backup_inspect,
+            data::backup_choose_extra,
+            data::backup_clear_extra,
+            data::backup_restore,
+            data::export_all,
+            data::import_notes,
         ])
         .setup(|app| {
             // Reaching setup means we are the first instance: with `--quit` and no
@@ -179,6 +191,8 @@ pub fn run() {
             shell::spawn_economy_thread(app.handle().clone());
             let sh = app.handle().clone();
             std::thread::spawn(move || shell(&sh).sync_autostart());
+            // Daily backup (M4): at start, and again on each hide once a day has passed.
+            data::maybe_daily(app.handle());
             let failed = shell(app.handle())
                 .lock()
                 .global

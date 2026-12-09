@@ -102,12 +102,14 @@ fn remember_place<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
         prefs::remember_place(&mut s.places, &name, place);
         s.places.clone()
     };
-    let storage = app.state::<crate::commands::Storage>();
-    if let Ok(db) = storage.get() {
-        std::thread::spawn(move || {
+    // Off the UI thread entirely, `get()` included: during a restore the storage
+    // is closed for a moment and the window must not freeze (review M4-R3).
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Ok(db) = app.state::<crate::commands::Storage>().get() {
             let _ = prefs::save_places(&db, &places);
-        });
-    }
+        }
+    });
 }
 
 fn reveal<R: Runtime>(app: &AppHandle<R>, w: &WebviewWindow<R>) {
@@ -191,6 +193,7 @@ pub fn hide_window<R: Runtime>(w: &WebviewWindow<R>) {
     let _ = w.hide();
     set_memory_low(w, true);
     shell(app).arm_economy(true);
+    crate::data::maybe_daily(app);
 }
 
 /// Economy mode: the screen confirmed its save; close the window for real

@@ -41,6 +41,49 @@ impl Storage {
         s
     }
 
+    /// Closes the database, runs `f` on the data folder, then opens it again
+    /// (restore, M4). Waits up to 3 s for commands still using it; meanwhile no
+    /// new command can take it.
+    pub fn with_closed<T>(
+        &self,
+        f: impl FnOnce(&std::path::Path) -> Result<T, DbError>,
+    ) -> Result<T, CmdError> {
+        let dir = self
+            .dir
+            .as_ref()
+            .map_err(|e| CmdError::new("unavailable", e.clone()))?
+            .clone();
+        let mut slot = self.db.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(mut arc) = slot.take() {
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            loop {
+                match Arc::try_unwrap(arc) {
+                    Ok(db) => {
+                        drop(db); // closes the connection (SQLite checkpoints the WAL)
+                        break;
+                    }
+                    Err(still_used) => {
+                        if std::time::Instant::now() >= deadline {
+                            *slot = Some(still_used);
+                            return Err(CmdError::new(
+                                "busy",
+                                "o banco de notas ainda está sendo usado (um backup ou uma gravação). Tente de novo em alguns segundos.",
+                            ));
+                        }
+                        arc = still_used;
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
+            }
+        }
+        let result = f(&dir);
+        drop(slot);
+        let reopened = self.get();
+        let value = result?;
+        reopened?;
+        Ok(value)
+    }
+
     pub fn get(&self) -> Result<Arc<Db>, CmdError> {
         let mut slot = self.db.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(db) = slot.as_ref() {
@@ -61,6 +104,19 @@ impl Storage {
 pub struct CmdError {
     code: &'static str,
     message: String,
+}
+
+impl CmdError {
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        CmdError {
+            code,
+            message: message.into(),
+        }
+    }
 }
 
 impl From<DbError> for CmdError {
@@ -84,7 +140,7 @@ fn db(s: &State<'_, Storage>) -> Result<Arc<Db>, CmdError> {
     s.get()
 }
 
-pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn data_dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os(DATA_DIR_ENV).filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(dir));
     }

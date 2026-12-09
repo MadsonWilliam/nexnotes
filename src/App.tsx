@@ -21,6 +21,7 @@ import type { SettingsTab } from "./SettingsDialog";
 import { usePrefs } from "./lib/usePrefs";
 import { ACTION_EVENT, prefsApi as defaultPrefsApi, takePendingAction, UNLOAD_EVENT, unloadReady, type PrefsApi } from "./lib/prefs";
 import { matches, type Action } from "./lib/keymap";
+import { dataApi as defaultDataApi, type DataApi } from "./lib/data";
 
 // Loaded only when opened: keeps them out of memory while the window sits hidden
 // all day (performance budget, D-051).
@@ -81,7 +82,16 @@ function statusLabel(s: SaveStatus): string {
 type Loaded = { key: string; markdown: string; storedBody: string | null };
 type Dialogs = "settings" | "showcase" | "search" | "commands" | "trash" | "history" | null;
 
-type Props = { api?: NotesApi; organize?: OrganizeApi; drafts?: DraftStore; appearanceApi?: AppearanceApi; prefsApi?: PrefsApi };
+type Props = {
+  api?: NotesApi;
+  organize?: OrganizeApi;
+  drafts?: DraftStore;
+  appearanceApi?: AppearanceApi;
+  prefsApi?: PrefsApi;
+  dataApi?: DataApi;
+  /** Reloads the screen after a restore (tests replace it). */
+  reload?: () => void;
+};
 
 /** NexNotes screen: editor (M1) with autosave (E02), design system (E03) and organization (M2). */
 export default function App({
@@ -90,6 +100,8 @@ export default function App({
   drafts: draftsProp,
   appearanceApi = defaultAppearanceApi,
   prefsApi = defaultPrefsApi,
+  dataApi = defaultDataApi,
+  reload = () => window.location.reload(),
 }: Props) {
   const drafts = useMemo(() => draftsProp ?? localDraftStore(), [draftsProp]);
   const look = useAppearance(appearanceApi);
@@ -373,6 +385,43 @@ export default function App({
     });
   }, [saver]);
 
+  /**
+   * Restore a backup (M4): the open note is saved first and the editor is locked,
+   * so no text can land between the save and the swap. The emergency draft is
+   * cleared only after the restore worked (it would put old text back on top).
+   */
+  const restoreBackup = useCallback(
+    async (name: string) => {
+      // Exclusive like any note switch (review M4-R1): no Ctrl+N, quick capture,
+      // duplicate or trash can run until the restore is over. The screen reloads
+      // from inside, so the editor is never writable again on the old screen.
+      const outcome: { failure: unknown; ran: boolean } = { failure: null, ran: false };
+      await exclusive(async () => {
+        outcome.ran = true;
+        saver.protect();
+        await withTimeout(saver.flush(), SWITCH_WAIT_MS);
+        if (!saver.isSettled()) {
+          outcome.failure = new Error("a nota aberta ainda não foi salva. Restaure depois que ela salvar.");
+          return;
+        }
+        try {
+          await dataApi.restore(name);
+        } catch (e) {
+          // Swapped but not reopened: the screen must reload anyway (review M4-R4).
+          if ((e as { code?: string } | null)?.code !== "restored_not_reopened") {
+            outcome.failure = e;
+            return;
+          }
+        }
+        drafts.clear(); // the old text must not come back on top of the restored notes
+        reload();
+      });
+      if (!outcome.ran) throw new Error("outra ação estava em andamento. Tente de novo.");
+      if (outcome.failure) throw outcome.failure;
+    },
+    [dataApi, drafts, exclusive, reload, saver],
+  );
+
   const openSettings = useCallback((tab: SettingsTab = "appearance") => {
     setSettingsTab(tab);
     setDialog("settings");
@@ -579,7 +628,17 @@ export default function App({
       </header>
       <Suspense fallback={null}>
         {dialog === "settings" && (
-          <SettingsDialog open onOpenChange={close} look={look} prefs={prefs} tab={settingsTab} onShowcase={open("showcase")} />
+          <SettingsDialog
+            open
+            onOpenChange={close}
+            look={look}
+            prefs={prefs}
+            tab={settingsTab}
+            onShowcase={open("showcase")}
+            data={dataApi}
+            onRestore={restoreBackup}
+            onImported={(n) => notice(`${n} ${n === 1 ? "nota importada" : "notas importadas"}. Elas estão na busca (Ctrl+P).`)}
+          />
         )}
         {dialog === "showcase" && <Showcase open onOpenChange={close} look={look} />}
         {dialog === "search" && (

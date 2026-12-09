@@ -15,6 +15,8 @@
     5. `--quit` sem app aberto. 6. (M2) Ctrl+N entre duas notas.
     7. (M3) Modo econômico (teste: 3 s): esconder, a tela fecha só depois de salvar,
        o atalho reabre na mesma nota, e "Sair" com a tela fechada não perde nada.
+    8. (M4) Backup diário: ao iniciar, uma cópia íntegra em backups; abrir de novo
+       no mesmo dia não cria outra.
   Encerra só os processos que ele mesmo abriu. Apaga só a própria pasta temporária.
 
 .EXAMPLE
@@ -225,6 +227,27 @@ try {
   $rows = Query "SELECT body FROM notes"
   $b7 = if ($rows.Count -ge 1) { $rows[0][0] } else { '' }
   Check '7. Modo econômico' ($closed -and $closed2 -and $procs -eq 1 -and $rows.Count -eq 1 -and $b7 -eq 'Antes de liberar e depois') "tela fechada=$closed/$closed2; processos=$procs; sair=$quitMs ms; notas=$($rows.Count): '$b7'"
+
+  # 8. (M4) Daily backup at start: one checked copy, not two on the same day
+  $data = Join-Path $data 'backup'
+  $db = Join-Path $data 'nexnotes.db'
+  New-Item -ItemType Directory -Force $data | Out-Null
+  $app = Start-App; Show-App $app
+  Type-Text $app "Nota do backup"
+  Start-Sleep -Milliseconds 1200
+  Start-Process $Exe -ArgumentList '--quit' -Wait; Wait-Exit $app 5000
+  $app = Start-App                            # second start on the same day: no new copy
+  Start-Sleep -Seconds 2
+  Start-Process $Exe -ArgumentList '--quit' -Wait; Wait-Exit $app 5000
+  $bdir = Join-Path $data 'backups'
+  $copies = @(Get-ChildItem $bdir -Filter 'nexnotes-*.db' -ErrorAction SilentlyContinue)
+  $ok8 = $false; $info = ''
+  if ($copies.Count -eq 1) {
+    $py = "import sqlite3,sys; c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True); print(c.execute('PRAGMA integrity_check').fetchone()[0], c.execute('SELECT count(*) FROM notes').fetchone()[0])"
+    $info = (& python -I -c $py $copies[0].FullName) -join ' '
+    $ok8 = $info -match '^ok \d+$'
+  }
+  Check '8. Backup diário' ($copies.Count -eq 1 -and $ok8) "copias=$($copies.Count); conferencia='$info'"
 }
 catch [FocusLost] {
   # Not an app result either way: the keys stopped before reaching anything else.
