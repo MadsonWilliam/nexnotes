@@ -1,6 +1,6 @@
 # Relatório — M4 Segurança dos dados
 
-**Status:** Concluído. e2e 8/8 no executável 0.7.0. Aguarda o ok do dono para o merge (risco **Crítico**).
+**Status:** Entregue (0.7.0). e2e 8/8, ok do dono e CI verde; merge no PR #11.
 
 ## Critérios de aceite
 
