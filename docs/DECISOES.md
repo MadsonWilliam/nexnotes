@@ -86,6 +86,7 @@ Formato: `D-NNN | data | decisão | motivo`. Nada se apaga: decisão nova substi
 | D-074 | 2026-12-09 | Pacotes de atualização (`createUpdaterArtifacts`) só no workflow de release (`--config`), não no `tauri.conf.json` | Assim os builds locais e o CI das PRs não precisam da chave privada |
 | D-075 | 2026-12-09 | Release: ações de terceiros fixadas por commit (SHA), `pnpm install --ignore-scripts` no job que assina, tag validada (`v1.2.3`) e igual nos três arquivos de versão, release nasce como rascunho | Achados da revisão de segurança do M5: a chave de assinatura chega a esse job |
 | D-076 | 2026-12-09 | Acessibilidade: botões de fixar e Lixeira nas linhas da busca são só para o mouse (o teclado tem Ctrl+Shift+P e Ctrl+Delete); linha ativa com barra de destaque; anel de foco opaco; avisos numa região viva fixa; "Salvando/Salvo" não é anunciado, só erro; zoom da janela (Ctrl + / Ctrl −) ligado | Achados da revisão de acessibilidade do M5 |
+| D-077 | 2026-12-09 | **Decidido pelo dono:** licença **Proprietary** (fechada, todos os direitos reservados). O código fica visível no GitHub, mas não pode ser reutilizado; o manifesto do winget declara `License: Proprietary` | Escolha do dono ao enviar ao winget |
 | D-021 | 2026-12-08 | Se o atalho estiver ocupado (ex.: Raycast no Alt + /), o app abre a janela mostrando o motivo, em vez de falhar em silêncio | Sem atalho o app ficaria invisível. O dono usa o Raycast hoje com o mesmo atalho |
 
 ## Em aberto (preciso do dono)

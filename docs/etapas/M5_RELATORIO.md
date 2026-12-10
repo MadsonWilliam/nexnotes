@@ -1,6 +1,6 @@
 # Relatório — M5 Versão 1.0
 
-**Status:** Concluído no código e verificado (e2e 8/8). **Faltam dois passos que publicam em nome do dono e só acontecem com o ok dele na hora:** criar a tag `v1.0.0` (gera a release como rascunho) e enviar o manifesto ao `microsoft/winget-pkgs`. Aguarda o ok do dono para o merge (risco Alto).
+**Status:** Entregue. Merge no PR #13 (ok do dono, CI verde); tag `v1.0.0` criada com o ok do dono; workflow de release com sucesso; release **publicada** em 2026-12-09 pelo dono. O `latest.json` público responde (versão 1.0.0) e o instalador baixa pela mesma URL e cabeçalho que o app usa, idêntico ao link público (SHA-256 `204F40C7…`). Manifesto do winget gerado a partir do instalador publicado e validado (`winget validate`); licença `Proprietary` (D-077). Manifesto (schema 1.28) enviado ao `microsoft/winget-pkgs` com o ok do dono: PR microsoft/winget-pkgs#501875, aguardando a validação e a revisão deles (e a assinatura do CLA da Microsoft pelo dono, se o robô pedir).
 
 ## Critérios de aceite
 
@@ -93,7 +93,7 @@ D-070 a D-076.
 
 1. **Ok para o merge** (risco Alto).
 2. Depois do merge, **ok para criar a tag `v1.0.0`**: o workflow gera a release como rascunho; você confere e publica.
-3. Depois de publicada, **ok para enviar o manifesto ao `microsoft/winget-pkgs`** (PR público em seu nome). Antes: qual licença declarar? Hoje o repositório não tem licença (equivale a "todos os direitos reservados"); o manifesto usa "Proprietary" até você decidir.
+3. ~~Licença~~: Proprietary (D-077). ~~Enviar ao winget~~: enviado (microsoft/winget-pkgs#501875). Se o robô do winget pedir, **assinar o CLA da Microsoft** no próprio PR (é um aceite de termos: só o dono faz).
 
 ## Análise do executor
 

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Calcula o SHA-256 do instalador, monta os 3 arquivos (version, defaultLocale,
-  installer; ManifestVersion 1.12.0) em winget/manifests/m/MadsonWilliam/NexNotes/<versão>
+  installer; ManifestVersion 1.28.0) em winget/manifests/m/MadsonWilliam/NexNotes/<versão>
   e roda `winget validate`. Não envia nada: o envio ao microsoft/winget-pkgs só
   acontece com o ok do dono (D-072).
 
@@ -23,7 +23,7 @@ if (-not $Installer) {
   $Installer = Join-Path $PSScriptRoot "..\src-tauri\target\release\bundle\nsis\NexNotes_${Version}_x64-setup.exe"
 }
 $id = 'MadsonWilliam.NexNotes'
-$mv = '1.12.0'
+$mv = '1.28.0'
 $file = "NexNotes_${Version}_x64-setup.exe"
 $url = "https://github.com/MadsonWilliam/nexnotes/releases/download/v$Version/$file"
 $sha = (Get-FileHash -Algorithm SHA256 (Resolve-Path $Installer)).Hash
