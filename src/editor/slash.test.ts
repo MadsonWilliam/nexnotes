@@ -37,3 +37,42 @@ describe("slash menu", () => {
     expect(editor.getText()).toBe(new Date().toLocaleDateString("pt-BR"));
   });
 });
+
+import { place } from "./slash";
+
+describe("slash menu placement (v1.1.1)", () => {
+  // jsdom has no layout: give the "window" a size, like a 640 px tall NexNotes window.
+  const H = 640;
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: H });
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 440 });
+
+  function menu(height: number) {
+    const el = document.createElement("div");
+    el.style.position = "fixed";
+    el.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 220, bottom: height, width: 220, height, toJSON: () => ({}) }) as DOMRect;
+    document.body.appendChild(el);
+    return el;
+  }
+  const caret = (top: number) => () => ({ x: 40, y: top, top, left: 40, right: 41, bottom: top + 18, width: 1, height: 18, toJSON: () => ({}) }) as DOMRect;
+
+  it("opens upwards when the '/' is near the bottom of the window", async () => {
+    const el = menu(280);
+    const bottom = H - 30;
+    place(el, caret(bottom));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(parseFloat(el.style.top)).toBeLessThan(bottom); // above the caret
+    expect(parseFloat(el.style.top)).toBeGreaterThanOrEqual(0);
+    el.remove();
+  });
+
+  it("opens below when there is room, and never taller than the space left", async () => {
+    const el = menu(280);
+    place(el, caret(40));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(parseFloat(el.style.top)).toBeGreaterThan(40);
+    const max = parseFloat(el.style.getPropertyValue("--nn-popup-max"));
+    expect(max).toBeGreaterThanOrEqual(96);
+    expect(max).toBeLessThanOrEqual(280);
+    el.remove();
+  });
+});

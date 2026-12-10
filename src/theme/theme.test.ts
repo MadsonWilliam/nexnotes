@@ -92,7 +92,7 @@ describe("appearance settings", () => {
   it("sanitizes anything read from storage", () => {
     expect(sanitizeAppearance(null)).toEqual(DEFAULT_APPEARANCE);
     expect(sanitizeAppearance({ direction: "neon", mode: "x", effect: 3, opacity: 10, accent: "roxo" })).toEqual(
-      DEFAULT_APPEARANCE.opacity === 100 ? { ...DEFAULT_APPEARANCE, opacity: 60 } : DEFAULT_APPEARANCE,
+      DEFAULT_APPEARANCE.opacity === 100 ? { ...DEFAULT_APPEARANCE, opacity: 20 } : DEFAULT_APPEARANCE,
     );
     expect(sanitizeAppearance({ direction: "ember", mode: "dark", effect: "mica", opacity: 85.4, accent: "#abc" })).toEqual({
       ...DEFAULT_APPEARANCE,

@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [1.1.1] - 2026-12-10
+
+### Corrigido
+- O menu `/` não fica mais cortado no fim da janela: abre para cima quando não cabe embaixo e encolhe numa janela baixa.
+- Transparência: nomes que dizem o que cada uma faz ("Transparente (nítido)", "Vidro fosco (Acrylic)", "Cor do papel de parede (Mica)"), com explicação; a opacidade do fundo desce até 20 % para enxergar nítido o que está atrás (o texto continua sólido).
+
+### Mudado
+- Botão "Minhas notas" (ícone de duas notas) ao lado do menu ⋯, no lugar da lupa à direita.
+
 ## [1.1.0] - 2026-12-10
 
 ### Adicionado
