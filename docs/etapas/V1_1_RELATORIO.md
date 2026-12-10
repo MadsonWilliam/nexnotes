@@ -2,7 +2,7 @@
 
 Risco: **Média** (tela nova e um ajuste no início do app; não mexe em gravação de notas).
 
-**Status:** Concluído no código e nos testes automáticos. Aguarda o ok do dono para o merge e, depois, para a tag `v1.1.0` (a release nasce como rascunho e o dono publica). Quem já tem a 1.0.0 recebe a 1.1.0 pelo aviso de atualização.
+**Status:** Concluído; e2e 8/8 no executável 1.1.0. Aguarda o ok do dono para o merge e, depois, para a tag `v1.1.0` (a release nasce como rascunho e o dono publica). Quem já tem a 1.0.0 recebe a 1.1.0 pelo aviso de atualização.
 
 ## Pedido do dono
 
@@ -41,7 +41,7 @@ Risco: **Média** (tela nova e um ajuste no início do app; não mexe em gravaç
 | `cargo test` | ✅ 100 |
 | `cargo fmt --check`, `clippy -D warnings` | ✅ |
 | Build de release 1.1.0 | ✅ |
-| e2e no executável | ⏳ precisa do ok do dono para usar a tela |
+| e2e no executável 1.1.0 | ✅ 8/8 (a primeira rodada deu "inconclusivo" no cenário 7 porque o foco saiu do app durante a digitação; rodado de novo sem interferência) |
 
 Novos testes: boas-vindas abre sozinha no primeiro início, troca o atalho, liga o modo econômico, fecha de vez ao concluir; não abre depois, mas abre pela paleta; atalho ocupado explicado; no Rust, a regra do primeiro início (nunca nos testes, sem banco, nem depois de concluída).
 
@@ -56,5 +56,4 @@ D-078 a D-080.
 
 ## Precisa do dono
 
-1. Ok para rodar o e2e (usa a tela).
-2. Ok para o merge e, depois, para a tag `v1.1.0`.
+1. Ok para o merge e, depois, para a tag `v1.1.0`.
