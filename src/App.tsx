@@ -683,11 +683,12 @@ export default function App({
             { label: "Boas-vindas e dicas", icon: "grid", onSelect: open("onboarding") },
           ]}
         />
+        {/* All notes / search, next to the menu (v1.1.1). */}
+        <IconButton icon="notes" label={keymap.search ? `Minhas notas (${keymap.search})` : "Minhas notas"} onClick={open("search")} />
         <span className="bar-title" data-tauri-drag-region>
           {current.pinned && <span className="nn-sr-only">Fixada: </span>}
           {title}
         </span>
-        <IconButton icon="search" label={keymap.search ? `Buscar notas (${keymap.search})` : "Buscar notas"} onClick={open("search")} />
         <IconButton icon="close" label="Esconder (Esc)" onClick={saveThenHide} />
       </header>
       <Suspense fallback={null}>

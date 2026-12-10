@@ -704,7 +704,7 @@ mark {
 }
 
 .nn-slash {
-  max-height: 280px;
+  max-height: var(--nn-popup-max, 280px);
   overflow-y: auto;
   min-width: 220px;
 }

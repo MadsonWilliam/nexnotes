@@ -1,6 +1,6 @@
 [package]
 name = "nexnotes"
-version = "1.1.0"
+version = "1.1.1"
 description = "NexNotes: bloco de notas flutuante, leve, aberto por atalho global"
 authors = ["Nexium"]
 edition = "2024"

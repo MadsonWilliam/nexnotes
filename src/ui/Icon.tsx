@@ -18,6 +18,14 @@ const PATHS = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  // Two notes, one over the other: "all my notes" (v1.1.1, the search button).
+  notes: (
+    <>
+      <path d="M8 3.5h8.5a2 2 0 0 1 2 2V15" />
+      <rect x="5" y="7" width="11" height="13.5" rx="2" />
+      <path d="M8 11.5h5M8 15h3.5" />
+    </>
+  ),
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />

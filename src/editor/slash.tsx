@@ -1,7 +1,7 @@
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
-import { computePosition, flip, offset, shift } from "@floating-ui/dom";
+import { computePosition, flip, offset, shift, size } from "@floating-ui/dom";
 import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 
 export type SlashItem = {
@@ -111,7 +111,7 @@ const SlashList = forwardRef<ListHandle, SuggestionProps<SlashItem>>(function Sl
   );
 });
 
-function place(el: HTMLElement, rect: (() => DOMRect | null) | null | undefined) {
+export function place(el: HTMLElement, rect: (() => DOMRect | null) | null | undefined) {
   const r = rect?.();
   if (!r) return;
   const virtual = { getBoundingClientRect: () => r };
@@ -120,7 +120,19 @@ function place(el: HTMLElement, rect: (() => DOMRect | null) | null | undefined)
   void computePosition(virtual, el, {
     strategy: "fixed",
     placement: "bottom-start",
-    middleware: [offset(6), flip(), shift({ padding: 8 })],
+    // Near the bottom of the window the menu opens upwards, and in a short window it
+    // shrinks to the space there is (v1.1.1: it was cut off at the end of the note).
+    middleware: [
+      offset(6),
+      flip({ padding: 8, fallbackStrategy: "bestFit" }),
+      shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply({ availableHeight }) {
+          el.style.setProperty("--nn-popup-max", `${Math.max(96, Math.min(280, Math.floor(availableHeight)))}px`);
+        },
+      }),
+    ],
   }).then(
     ({ x, y }) => {
       el.style.left = `${x}px`;
@@ -151,6 +163,10 @@ export const SlashCommands = Extension.create({
               host.appendChild(renderer.element);
               document.body.appendChild(host);
               place(host, props.clientRect);
+              // React draws the list a moment later: place again with its real size,
+              // or the "does it fit below?" check sees an empty box.
+              const h = host;
+              requestAnimationFrame(() => h.isConnected && place(h, props.clientRect));
             },
             onUpdate: (props) => {
               renderer?.updateProps(props);

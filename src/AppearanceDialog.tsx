@@ -11,11 +11,18 @@ const MODES: { value: Mode; label: string }[] = [
   { value: "system", label: "Sistema" },
 ];
 
+// v1.1.1: names say what each one looks like (the owner expected a clear see-through window).
 const EFFECTS: { value: Effect; label: string; hint?: string }[] = [
-  { value: "none", label: "Nenhuma" },
-  { value: "mica", label: "Mica", hint: "Windows 11" },
-  { value: "acrylic", label: "Acrylic", hint: "pode pesar ao arrastar" },
+  { value: "none", label: "Transparente (nítido)" },
+  { value: "acrylic", label: "Vidro fosco (Acrylic)", hint: "desfoca o que está atrás" },
+  { value: "mica", label: "Cor do papel de parede (Mica)", hint: "Windows 11" },
 ];
+
+const EFFECT_HINT: Record<Effect, string> = {
+  none: "Com a opacidade abaixo de 100 %, dá para ver nítido o que está atrás da janela. Só o fundo fica transparente; o texto continua sólido.",
+  acrylic: "Vidro fosco: o que está atrás aparece desfocado, de propósito. A opacidade controla o quanto do vidro aparece. Pode pesar um pouco ao arrastar a janela.",
+  mica: "Tinge a janela com as cores do papel de parede (não mostra as janelas de trás). Aparece melhor com a opacidade baixa. Só no Windows 11.",
+};
 
 const FONTS: { value: TextFont; label: string }[] = [
   { value: "inter", label: "Inter" },
@@ -111,6 +118,7 @@ export function AppearanceSection({ look, onShowcase }: { look: UseAppearance; o
       </div>
 
       <Select label="Transparência" value={a.effect} options={EFFECTS} onChange={(effect) => update({ effect })} />
+      <p className="nn-hint">{EFFECT_HINT[a.effect]}</p>
       <Slider label="Opacidade do fundo" value={a.opacity} min={OPACITY_MIN} max={100} unit="%" onChange={(opacity) => update({ opacity })} />
       <Segmented label="Cantos" value={a.corners} options={CORNERS} onChange={(corners) => update({ corners })} />
 

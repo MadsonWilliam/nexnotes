@@ -70,9 +70,9 @@ describe("useAppearance", () => {
     const { result } = renderHook(() => useAppearance(a));
     await waitFor(() => expect(a.load).toHaveBeenCalled());
     act(() => result.current.update({ opacity: 12 }));
-    expect(a.save).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, opacity: 60 });
+    expect(a.save).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, opacity: 20 });
     act(() => result.current.update({ mode: "dark" }));
-    expect(a.save).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, opacity: 60, mode: "dark" });
+    expect(a.save).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, opacity: 20, mode: "dark" });
   });
 
   it("a failed save is reported, not swallowed", async () => {

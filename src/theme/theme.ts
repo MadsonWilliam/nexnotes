@@ -37,7 +37,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   corners: "round",
 };
 
-export const OPACITY_MIN = 60;
+/** v1.1.1: low enough to see clearly through the window (only the background, never the text). */
+export const OPACITY_MIN = 20;
 export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 22;
 
