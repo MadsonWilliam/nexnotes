@@ -71,6 +71,7 @@ function backend(opts: { failSaves?: boolean } = {}) {
 }
 
 const NATIVE: NativePrefs = {
+  firstRun: false,
   hotkeys: { global: "Alt+/", capture: null },
   window: { alwaysOnTop: true, hideOnBlur: false },
   system: { autostart: true, economy: false, economyMinutes: 15, updateCheck: true },
@@ -91,6 +92,7 @@ function fakePrefs(keymap: Keymap = DEFAULT_KEYMAP) {
     loadKeymap: vi.fn(async () => keymap),
     saveKeymap: vi.fn(async () => {}),
     openDataDir: vi.fn(async () => {}),
+    finishOnboarding: vi.fn(async () => NATIVE),
   } satisfies PrefsApi;
   return api;
 }
@@ -224,5 +226,58 @@ describe("M5: updates", () => {
     expect((screen.getByRole("switch", { name: "Procurar atualização uma vez por dia" }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Procurar atualização" }));
     expect(await screen.findByText("Você já está na versão mais nova.")).toBeTruthy();
+  });
+});
+
+describe("v1.1: welcome screen", () => {
+  function setupWelcome(firstRun: boolean) {
+    const b = backend();
+    const prefs = fakePrefs();
+    prefs.native.mockResolvedValue({ ...NATIVE, firstRun });
+    prefs.finishOnboarding.mockResolvedValue({ ...NATIVE, firstRun: false });
+    // Like Rust: the flag stays until the welcome screen is finished.
+    prefs.setHotkeys.mockImplementation(async (h) => ({ ...NATIVE, firstRun, hotkeys: h }));
+    prefs.setSystem.mockImplementation(async (sys) => ({ ...NATIVE, firstRun, system: sys }));
+    invoke.mockResolvedValue(undefined);
+    render(<App api={b.api} organize={b.organize} drafts={memDrafts()} appearanceApi={look} prefsApi={prefs} updateApi={fakeUpdate()} />);
+    return { prefs };
+  }
+
+  it("opens by itself on the first start; the shortcut, lightness and options steps; closing never shows it again", async () => {
+    const { prefs } = setupWelcome(true);
+    expect(await screen.findByText(/Bem-vindo ao NexNotes/)).toBeTruthy();
+    expect(screen.getByText("Alt+/", { selector: "kbd" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Prefere outro atalho/), { target: { value: "Ctrl+Alt+N" } });
+    fireEvent.click(screen.getByRole("button", { name: "Usar" }));
+    await waitFor(() => expect(prefs.setHotkeys).toHaveBeenCalledWith({ global: "Ctrl+Alt+N", capture: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByText(/Bloco de Notas do Windows 11/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Modo econômico" }));
+    await waitFor(() => expect(prefs.setSystem).toHaveBeenCalledWith(expect.objectContaining({ economy: true })));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Começar a escrever" }));
+    await waitFor(() => expect(prefs.finishOnboarding).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(/Bem-vindo ao NexNotes/)).toBeNull());
+  });
+
+  it("does not open by itself after the first start, but the menu opens it", async () => {
+    setupWelcome(false);
+    await waitMd("Nota A");
+    expect(screen.queryByText(/Bem-vindo ao NexNotes/)).toBeNull();
+    ctrl("k");
+    const input = await screen.findByRole("combobox", { name: "Comandos" });
+    fireEvent.change(input, { target: { value: "boas-vindas" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByText(/Bem-vindo ao NexNotes/)).toBeTruthy();
+  });
+
+  it("a shortcut held by another program is explained on the first screen", async () => {
+    const b = backend();
+    const prefs = fakePrefs();
+    prefs.native.mockResolvedValue({ ...NATIVE, firstRun: true, global: { shortcut: "Alt+/", error: "O atalho Alt+/ já está sendo usado por outro programa (por exemplo, o Raycast)." } });
+    invoke.mockResolvedValue(undefined);
+    render(<App api={b.api} organize={b.organize} drafts={memDrafts()} appearanceApi={look} prefsApi={prefs} updateApi={fakeUpdate()} />);
+    expect(await screen.findByText(/já está sendo usado por outro programa.*Escolha outro atalho abaixo/)).toBeTruthy();
   });
 });

@@ -27,6 +27,8 @@ export type UsePrefs = {
   setWindow(patch: Partial<WindowPrefs>): void;
   setSystem(patch: Partial<SystemPrefs>): void;
   openDataDir(): void;
+  /** The welcome screen was closed: it does not open by itself again. */
+  finishOnboarding(): void;
 };
 
 /** Editor options become attributes on <html>, read by CSS (code lines, wrap). */
@@ -156,5 +158,14 @@ export function usePrefs(api: PrefsApi = prefsApi): UsePrefs {
 
   const openDataDir = useCallback(() => report(api.openDataDir()), [api, report]);
 
-  return { editor, keymap, native, error, updateEditor, updateKeymap, setHotkeys, setWindow, setSystem, openDataDir };
+  const finishOnboarding = useCallback(() => {
+    const cur = nativeRef.current;
+    if (cur?.firstRun) {
+      nativeRef.current = { ...cur, firstRun: false };
+      setNative(nativeRef.current);
+    }
+    native_(api.finishOnboarding());
+  }, [api, native_]);
+
+  return { editor, keymap, native, error, updateEditor, updateKeymap, setHotkeys, setWindow, setSystem, openDataDir, finishOnboarding };
 }

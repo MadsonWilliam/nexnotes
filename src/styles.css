@@ -1286,3 +1286,50 @@ mark {
 .notices:empty {
   display: none;
 }
+
+/* Welcome (v1.1) */
+.nn-onboarding {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nn-onboarding-lead {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.nn-onboarding-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+.nn-onboarding-nav {
+  margin-top: 14px;
+}
+
+.nn-compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.nn-compare th,
+.nn-compare td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--nn-line);
+}
+
+.nn-compare thead th {
+  color: var(--nn-muted);
+  font-weight: 600;
+}
+
+.nn-compare tbody th {
+  font-weight: 400;
+}

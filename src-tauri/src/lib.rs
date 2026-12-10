@@ -161,6 +161,7 @@ pub fn run() {
             commands::setting_set,
             commands::window_set_effect,
             commands::prefs_get,
+            commands::onboarding_done,
             commands::prefs_set_hotkeys,
             commands::prefs_set_window,
             commands::prefs_set_system,
@@ -210,8 +211,10 @@ pub fn run() {
             if let Some(w) = app.get_webview_window(window::MAIN) {
                 window::apply_window_prefs(app.handle(), &w);
             }
-            if failed {
+            let first_run = shell(app.handle()).lock().first_run;
+            if failed || first_run {
                 // Without a hotkey the app would be invisible: open it so the user sees why.
+                // On the first start the welcome screen explains Alt + / (M5.1).
                 window::show(app.handle());
             } else if let Some(w) = app.get_webview_window(window::MAIN) {
                 // Starts hidden: low memory until the first Alt + /.

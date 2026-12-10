@@ -20,6 +20,8 @@ pub const ACTION_EVENT: &str = "nexnotes://action";
 pub const UNLOAD_EVENT: &str = "nexnotes://unload";
 /// Dev/test override of the global shortcut (measurements while Raycast holds Alt + /).
 pub const HOTKEY_ENV: &str = "NEXNOTES_HOTKEY";
+/// Setting written when the welcome screen is finished.
+pub const ONBOARDING: &str = "onboarding";
 /// Tests only: economy mode after N seconds (ignored unless NEXNOTES_DATA_DIR is set).
 pub const ECONOMY_TEST_ENV: &str = "NEXNOTES_ECONOMY_SECONDS";
 
@@ -44,6 +46,8 @@ pub fn hotkey_error_message(shortcut: &str, err: &hotkey::HotkeyError) -> String
 
 #[derive(Default)]
 pub struct State {
+    /// The welcome screen was never finished on this install (M5.1). Never in tests.
+    pub first_run: bool,
     pub window: WindowPrefs,
     pub system: SystemPrefs,
     pub hotkeys: Hotkeys,
@@ -126,6 +130,13 @@ pub fn shell<R: Runtime>(app: &AppHandle<R>) -> tauri::State<'_, Shell> {
 impl Shell {
     pub fn new(db: Option<&Db>, data_dir: Option<PathBuf>, test_data: bool) -> Self {
         let state = State {
+            first_run: !test_data
+                && db.is_some_and(|d| {
+                    crate::db::settings::get(d, ONBOARDING)
+                        .ok()
+                        .flatten()
+                        .is_none()
+                }),
             window: prefs::load_window(db),
             system: prefs::load_system(db),
             hotkeys: prefs::load_hotkeys(db),
@@ -280,6 +291,22 @@ mod tests {
         let g2 = t.set(Some(Duration::from_millis(1)));
         assert!(g2 > g);
         assert_eq!(h.join().unwrap(), g2);
+    }
+
+    #[test]
+    fn welcome_only_on_a_real_first_start() {
+        let (_d, db) = crate::db::test_util::fresh();
+        assert!(Shell::new(Some(&db), None, false).lock().first_run);
+        assert!(
+            !Shell::new(Some(&db), None, true).lock().first_run,
+            "never in tests"
+        );
+        assert!(
+            !Shell::new(None, None, false).lock().first_run,
+            "no database: no welcome"
+        );
+        crate::db::settings::set(&db, ONBOARDING, r#"{"done":true,"version":1}"#).unwrap();
+        assert!(!Shell::new(Some(&db), None, false).lock().first_run);
     }
 
     #[test]
