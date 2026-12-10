@@ -8,6 +8,8 @@ export type SystemPrefs = { autostart: boolean; economy: boolean; economyMinutes
 export type HotkeyStatus = { shortcut: string; error: string | null };
 
 export type NativePrefs = {
+  /** First start on this install: show the welcome screen (never in tests). */
+  firstRun: boolean;
   hotkeys: Hotkeys;
   window: WindowPrefs;
   system: SystemPrefs;
@@ -40,6 +42,7 @@ export type PrefsApi = {
   loadKeymap(): Promise<Keymap>;
   saveKeymap(k: Keymap): Promise<void>;
   openDataDir(): Promise<void>;
+  finishOnboarding(): Promise<NativePrefs>;
 };
 
 async function readSetting<T>(name: string, sanitize: (raw: unknown) => T, fallback: T): Promise<T> {
@@ -62,6 +65,7 @@ export const prefsApi: PrefsApi = {
   loadKeymap: () => readSetting("shortcuts", sanitizeKeymap, DEFAULT_KEYMAP),
   saveKeymap: (k) => invoke("setting_set", { name: "shortcuts", value: JSON.stringify(k) }),
   openDataDir: () => invoke("open_data_dir"),
+  finishOnboarding: () => invoke<NativePrefs>("onboarding_done"),
 };
 
 /** Economy mode and the tray talk to the screen through these events. */

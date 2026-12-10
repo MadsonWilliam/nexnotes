@@ -71,6 +71,7 @@ function backend(opts: { failSaves?: boolean } = {}) {
 }
 
 const NATIVE: NativePrefs = {
+  firstRun: false,
   hotkeys: { global: "Alt+/", capture: null },
   window: { alwaysOnTop: true, hideOnBlur: false },
   system: { autostart: true, economy: false, economyMinutes: 15, updateCheck: true },
@@ -91,6 +92,7 @@ function fakePrefs(keymap: Keymap = DEFAULT_KEYMAP) {
     loadKeymap: vi.fn(async () => keymap),
     saveKeymap: vi.fn(async () => {}),
     openDataDir: vi.fn(async () => {}),
+    finishOnboarding: vi.fn(async () => NATIVE),
   } satisfies PrefsApi;
   return api;
 }

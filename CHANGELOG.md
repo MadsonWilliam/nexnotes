@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [1.1.0] - 2026-12-10
+
+### Adicionado
+- Ícone próprio do NexNotes (monograma "N") no app, na bandeja e no instalador.
+- Boas-vindas no primeiro início: como abrir com Alt + / e como trocar o atalho na hora, quanto o app usa de memória e processador comparado ao Bloco de Notas do Windows, modo econômico, iniciar com o Windows e atualização. Reabre pelo menu ⋯ em "Boas-vindas e dicas".
+
 ## [1.0.0] - 2026-12-09
 
 ### Adicionado

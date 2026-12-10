@@ -410,6 +410,8 @@ use crate::shell::{HotkeyStatus, shell};
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrefsView {
+    /// Show the welcome screen (first start on this install).
+    first_run: bool,
     hotkeys: Hotkeys,
     window: WindowPrefs,
     system: SystemPrefs,
@@ -424,6 +426,7 @@ fn prefs_view(app: &AppHandle) -> PrefsView {
     let s = shell(app);
     let s = s.lock();
     PrefsView {
+        first_run: s.first_run,
         hotkeys: s.hotkeys.clone(),
         window: s.window.clone(),
         system: s.system.clone(),
@@ -444,6 +447,18 @@ fn invalid(message: impl Into<String>) -> CmdError {
 #[tauri::command]
 pub fn prefs_get(app: AppHandle) -> PrefsView {
     prefs_view(&app)
+}
+
+/// The welcome screen was finished (or closed): never shown again by itself.
+#[tauri::command(async)]
+pub fn onboarding_done(app: AppHandle, storage: State<'_, Storage>) -> Result<PrefsView, CmdError> {
+    settings::set(
+        &*db(&storage)?,
+        crate::shell::ONBOARDING,
+        r#"{"done":true,"version":1}"#,
+    )?;
+    shell(&app).lock().first_run = false;
+    Ok(prefs_view(&app))
 }
 
 /// Same keys on this keyboard (not just the same text).

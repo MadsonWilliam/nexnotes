@@ -27,6 +27,7 @@ import { updateApi as defaultUpdateApi, UPDATE_EVENT, type Available, type Updat
 // Loaded only when opened: keeps them out of memory while the window sits hidden
 // all day (performance budget, D-051).
 const SettingsDialog = lazy(() => import("./SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const Onboarding = lazy(() => import("./Onboarding").then((m) => ({ default: m.Onboarding })));
 const Showcase = lazy(() => import("./Showcase").then((m) => ({ default: m.Showcase })));
 const SearchDialog = lazy(() => import("./SearchDialog").then((m) => ({ default: m.SearchDialog })));
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
@@ -81,7 +82,7 @@ function statusLabel(s: SaveStatus): string {
 }
 
 type Loaded = { key: string; markdown: string; storedBody: string | null };
-type Dialogs = "settings" | "showcase" | "search" | "commands" | "trash" | "history" | null;
+type Dialogs = "settings" | "showcase" | "search" | "commands" | "trash" | "history" | "onboarding" | null;
 
 type Props = {
   api?: NotesApi;
@@ -469,6 +470,14 @@ export default function App({
     [exclusive, notice, saver, updateApi],
   );
 
+  // First start (v1.1): the welcome screen opens by itself once (until it is closed).
+  const firstRun = !!prefs.native?.firstRun;
+  const showWelcome = dialog === "onboarding" || (ready && firstRun && dialog === null);
+  const closeOnboarding = useCallback(() => {
+    setDialog(null);
+    if (firstRun) prefs.finishOnboarding();
+  }, [firstRun, prefs]);
+
   /** After a notice closes, the keyboard goes back to the note (review A4). */
   const backToEditor = useCallback(() => {
     const ed = editorRef.current;
@@ -649,6 +658,7 @@ export default function App({
     { id: "trash", label: "Abrir a Lixeira", icon: "trash", run: () => setDialog("trash") },
     { id: "settings", label: "Configurações", icon: "settings", shortcut: keymap.settings, run: () => openSettings() },
     { id: "look", label: "Aparência", icon: "palette", run: () => openSettings("appearance") },
+    { id: "welcome", label: "Boas-vindas e dicas", icon: "grid", run: () => setDialog("onboarding") },
     { id: "keys", label: "Atalhos", icon: "keyboard", run: () => openSettings("shortcuts") },
     { id: "showcase", label: "Componentes (vitrine)", icon: "grid", run: () => setDialog("showcase") },
   ], [current.id, current.pinned, duplicate, goBack, goForward, keymap, nav, newNote, openSettings, togglePin, trashCurrent]);
@@ -670,6 +680,7 @@ export default function App({
               : []),
             { label: "Lixeira", icon: "trash", onSelect: open("trash") },
             { label: "Configurações", icon: "settings", shortcut: keymap.settings, onSelect: () => openSettings() },
+            { label: "Boas-vindas e dicas", icon: "grid", onSelect: open("onboarding") },
           ]}
         />
         <span className="bar-title" data-tauri-drag-region>
@@ -680,6 +691,7 @@ export default function App({
         <IconButton icon="close" label="Esconder (Esc)" onClick={saveThenHide} />
       </header>
       <Suspense fallback={null}>
+        {showWelcome && <Onboarding open onClose={closeOnboarding} prefs={prefs} />}
         {dialog === "settings" && (
           <SettingsDialog
             open

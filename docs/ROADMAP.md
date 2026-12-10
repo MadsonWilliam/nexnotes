@@ -13,6 +13,7 @@ Cada entrega só começa com a anterior fechada. Cada uma mede o orçamento de d
 | **M3** | Personalização: tela de Configurações completa, atalhos editáveis, posição por monitor, iniciar com o Windows, modo econômico | Alta (D-057) | M2 | Entregue (0.6.0) |
 | **M4** | Segurança dos dados: backup automático, exportar/importar Markdown, recuperação do banco | **Crítica** | M2 | Entregue (0.7.0) |
 | **M5** | Versão 1.0: releases no GitHub, winget, atualização automática, revisão final de desempenho, acessibilidade e segurança | Alta | M3, M4 | Entregue (1.0.0); winget em envio |
+| **1.1** | Ícone próprio e boas-vindas no primeiro início (atalho, leveza, opções) | Média | M5 | Concluído (1.1.0), aguardando ok do dono |
 
 ## Detalhe por entrega
 
