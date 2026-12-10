@@ -58,3 +58,4 @@ D-078 a D-080.
 
 1. ~~Merge, tag e publicação~~: feitos.
 2. Ver a atualização 1.0.0 → 1.1.0 no próprio PC (primeira atualização real pelo app).
+3. winget: quando o PR da 1.0.0 (microsoft/winget-pkgs#501875) for aceito, avisar para eu enviar a 1.1.0 num PR novo (D-081).
