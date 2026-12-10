@@ -1333,3 +1333,19 @@ mark {
 .nn-compare tbody th {
   font-weight: 400;
 }
+
+/* Text size hint (v1.1.2): "Texto: 16 px" for a moment after Ctrl + = / - / 0 or Ctrl + wheel. */
+.size-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--nn-line);
+  background: var(--nn-surface);
+  color: var(--nn-text);
+  font-size: 12.5px;
+  pointer-events: none;
+}

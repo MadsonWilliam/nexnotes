@@ -38,8 +38,9 @@ const RESERVED = new Set(
   // Text editing, Tiptap marks/blocks (bold, italic, underline, code, strike, highlight,
   // lists, quote), copy code (Ctrl+Shift+C) and paste as plain text (Ctrl+Shift+V).
   // Shifted digits are listed both ways: the key reports "&" for Shift+7 on ABNT2.
-  ["a", "b", "c", "i", "u", "v", "x", "y", "z", "e"].concat(
-    ["c", "v", "z", "s", "h", "b", "7", "8", "9", "&", "*", "("].map((k) => `shift+${k}`),
+  // Text size (Ctrl + = / - / 0, any Shift) and headings (Ctrl+Shift+1/2/3, "!@#" on ABNT2): v1.1.2.
+  ["a", "b", "c", "i", "u", "v", "x", "y", "z", "e", "=", "+", "-", "_", "0"].concat(
+    ["c", "v", "z", "s", "h", "b", "7", "8", "9", "&", "*", "(", "1", "!", "2", "@", "3", "#"].map((k) => `shift+${k}`),
   ),
 );
 

@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [1.1.2] - 2026-12-10
+
+### Adicionado
+- Tamanho do texto pelo teclado: Ctrl + = aumenta, Ctrl + − diminui, Ctrl + 0 volta ao padrão (15 px). Ctrl + roda do mouse faz o mesmo. O tamanho fica salvo e aparece por um instante ("Texto: 16 px").
+- Títulos pelo teclado: Ctrl + Shift + 1, 2 ou 3 transformam a linha (ou as linhas selecionadas) em título grande, médio ou pequeno; o mesmo atalho de novo volta para texto normal.
+
+### Mudado
+- Ctrl + = e Ctrl + − não aumentam mais a janela inteira (botões e menus): agora mudam só o texto da nota, e o tamanho fica salvo.
+
 ## [1.1.1] - 2026-12-10
 
 ### Corrigido
