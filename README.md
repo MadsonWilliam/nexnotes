@@ -46,9 +46,11 @@ Desinstalar (Configurações do Windows > Aplicativos, ou `winget uninstall nexn
 | Ctrl + D | Duplicar nota |
 | Ctrl + [ e Ctrl + ] | Voltar e avançar entre notas |
 | Ctrl + , | Configurações |
+| Ctrl + = e Ctrl + − | Aumenta e diminui o texto (Ctrl + 0 volta ao padrão; Ctrl + roda do mouse também) |
+| Ctrl + Shift + 1, 2, 3 | Título grande, médio, pequeno (de novo: volta para texto) |
 | `/` no texto | Menu de blocos (código, spoiler, tarefa…) |
 
-Os atalhos internos são editáveis em Configurações > Atalhos.
+Os atalhos internos de notas (Ctrl + N até Ctrl + ,) são editáveis em Configurações > Atalhos; os de texto e título são fixos.
 
 ## Desenvolver
 

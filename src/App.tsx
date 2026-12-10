@@ -21,6 +21,7 @@ import type { SettingsTab } from "./SettingsDialog";
 import { usePrefs } from "./lib/usePrefs";
 import { ACTION_EVENT, prefsApi as defaultPrefsApi, takePendingAction, UNLOAD_EVENT, unloadReady, type PrefsApi } from "./lib/prefs";
 import { matches, type Action } from "./lib/keymap";
+import { nextFontSize, sizeStepFromKey, sizeStepFromWheel, type SizeStep } from "./lib/textsize";
 import { dataApi as defaultDataApi, type DataApi } from "./lib/data";
 import { updateApi as defaultUpdateApi, UPDATE_EVENT, type Available, type UpdateApi } from "./lib/update";
 
@@ -130,6 +131,41 @@ export default function App({
     editorRef.current = e;
   }, []);
   const notice = useCallback((m: string) => setNotices((n) => (n.includes(m) ? n : [...n, m])), []);
+
+  // Text size by keyboard (Ctrl + = / - / 0) and Ctrl + wheel: saved like the Aparência slider.
+  // A short "Texto: 16 px" shows the new size; its timer exists only after a change.
+  const [sizeHint, setSizeHint] = useState<number | null>(null);
+  const sizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fontSize = useRef(look.appearance.fontSize);
+  useEffect(() => {
+    fontSize.current = look.appearance.fontSize;
+  }, [look.appearance.fontSize]);
+  const lookUpdate = look.update;
+  const changeSize = useCallback(
+    (step: SizeStep) => {
+      const next = nextFontSize(fontSize.current, step);
+      fontSize.current = next;
+      lookUpdate({ fontSize: next });
+      setSizeHint(next);
+      if (sizeTimer.current) clearTimeout(sizeTimer.current);
+      sizeTimer.current = setTimeout(() => {
+        sizeTimer.current = null;
+        setSizeHint(null);
+      }, 1200);
+    },
+    [lookUpdate],
+  );
+  useEffect(() => () => void (sizeTimer.current && clearTimeout(sizeTimer.current)), []);
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const step = sizeStepFromWheel(e);
+      if (!step) return;
+      e.preventDefault();
+      changeSize(step);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [changeSize]);
 
   const saver = useMemo(
     () =>
@@ -513,6 +549,13 @@ export default function App({
       }
       // Recording a shortcut in Settings: the key press belongs to the recorder.
       if ((e.target as Element | null)?.closest?.("[data-recording]")) return;
+      const step = sizeStepFromKey(e);
+      if (step) {
+        e.preventDefault();
+        e.stopPropagation();
+        changeSize(step);
+        return;
+      }
       const action = (Object.keys(run) as Action[]).find((a) => prefs.keymap[a] && matches(e, prefs.keymap[a]));
       if (!action) return;
       // With a dialog or menu open, only the search/commands toggles are global: the rest
@@ -524,7 +567,7 @@ export default function App({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [duplicate, goBack, goForward, newNote, openSettings, prefs.keymap, saveThenHide, togglePin]);
+  }, [changeSize, duplicate, goBack, goForward, newNote, openSettings, prefs.keymap, saveThenHide, togglePin]);
 
   // Tray ("Nova nota", "Configurações") and quick capture: the action waits in Rust
   // until the screen takes it, so it also works right after economy mode rebuilt the window.
@@ -724,6 +767,11 @@ export default function App({
         {dialog === "trash" && <TrashDialog open onOpenChange={close} api={organize} onRestored={() => notice("Nota restaurada. Ela está na busca (Ctrl+P).")} />}
         {dialog === "history" && <HistoryDialog open onOpenChange={close} api={organize} noteId={current.id} onRestore={restoreVersion} />}
       </Suspense>
+      {sizeHint !== null && (
+        <div className="size-hint" role="status">
+          Texto: {sizeHint} px
+        </div>
+      )}
       <div className="notices" aria-live="polite">
       {hotkeyError && (
         <div className="notice" role="alert">

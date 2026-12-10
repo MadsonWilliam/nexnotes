@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions/placeholder";
 import { baseExtensions } from "./extensions";
 import { SlashCommands } from "./slash";
+import { HeadingKeys } from "./headingkeys";
 import { BubbleBar } from "./BubbleBar";
 import { getMarkdown, roundTripsIdentically } from "./markdown";
 
@@ -111,6 +112,7 @@ export function NoteEditor({ noteKey, markdown, editable, spellcheck = true, onC
     extensions: [
       ...baseExtensions(),
       SlashCommands,
+      HeadingKeys,
       Placeholder.configure({
         placeholder: ({ pos }) => (pos === 0 ? "Título" : "Escreva, ou / para comandos"),
         includeChildren: false,

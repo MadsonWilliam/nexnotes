@@ -281,3 +281,61 @@ describe("v1.1: welcome screen", () => {
     expect(await screen.findByText(/já está sendo usado por outro programa.*Escolha outro atalho abaixo/)).toBeTruthy();
   });
 });
+
+describe("v1.1.2 text size and heading shortcuts", () => {
+  it("Ctrl + = / - / 0 and Ctrl + wheel change and save the text size, with a short hint", async () => {
+    look.save.mockClear();
+    setupUpdate();
+    await waitMd("Nota A");
+    ctrl("=");
+    expect((await screen.findByText("Texto: 16 px")).getAttribute("role")).toBe("status");
+    expect(document.documentElement.style.getPropertyValue("--nn-text-size")).toBe("16px");
+    ctrl("+", true);
+    ctrl("-");
+    ctrl("-");
+    await waitFor(() => expect(screen.getByText("Texto: 15 px")).toBeTruthy());
+    act(() => {
+      fireEvent.wheel(window, { deltaY: -100, ctrlKey: true });
+    });
+    await waitFor(() => expect(screen.getByText("Texto: 16 px")).toBeTruthy());
+    ctrl("0");
+    await waitFor(() => expect(screen.getByText("Texto: 15 px")).toBeTruthy());
+    expect(look.save).toHaveBeenLastCalledWith(expect.objectContaining({ fontSize: 15 }));
+    expect((look.save.mock.calls as unknown as [{ fontSize: number }][]).map((c) => c[0].fontSize)).toEqual([16, 17, 16, 15, 16, 15]);
+  });
+
+  it("AltGr (Ctrl + Alt) never changes the size", async () => {
+    look.save.mockClear();
+    setupUpdate();
+    await waitMd("Nota A");
+    act(() => {
+      fireEvent.keyDown(window, { key: "=", ctrlKey: true, altKey: true });
+    });
+    expect(look.save).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl + Shift + 1/2/3 (\"!@#\" on ABNT2) toggle headings; the same keys turn them back into text", async () => {
+    setupUpdate();
+    await waitMd("Nota A");
+    const dom = editorEl();
+    act(() => {
+      dom.editor.commands.focus("end");
+    });
+    act(() => {
+      fireEvent.keyDown(dom, { key: "@", ctrlKey: true, shiftKey: true });
+    });
+    await waitMd("## Nota A");
+    act(() => {
+      fireEvent.keyDown(dom, { key: "!", ctrlKey: true, shiftKey: true });
+    });
+    await waitMd("# Nota A");
+    act(() => {
+      fireEvent.keyDown(dom, { key: "!", ctrlKey: true, shiftKey: true });
+    });
+    await waitMd("Nota A");
+    act(() => {
+      fireEvent.keyDown(dom, { key: "#", ctrlKey: true, shiftKey: true, altKey: true });
+    });
+    await waitMd("Nota A");
+  });
+});
