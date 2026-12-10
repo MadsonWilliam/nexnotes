@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: MadsonWilliam.NexNotes
+PackageVersion: 1.1.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/MadsonWilliam/nexnotes/releases/download/v1.1.0/NexNotes_1.1.0_x64-setup.exe
+  InstallerSha256: 7FEF37354098528E6088352B8E693CA0CA07A440ACF9466D2F0FA8BE384416B6
+ManifestType: installer
+ManifestVersion: 1.28.0

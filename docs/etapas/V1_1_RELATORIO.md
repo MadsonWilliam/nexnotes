@@ -2,7 +2,7 @@
 
 Risco: **Média** (tela nova e um ajuste no início do app; não mexe em gravação de notas).
 
-**Status:** Concluído; e2e 8/8 no executável 1.1.0. Aguarda o ok do dono para o merge e, depois, para a tag `v1.1.0` (a release nasce como rascunho e o dono publica). Quem já tem a 1.0.0 recebe a 1.1.0 pelo aviso de atualização.
+**Status:** Entregue. e2e 8/8; merge no PR #15 (ok do dono, CI verde); tag `v1.1.0` e release publicada com o ok do dono em 2026-12-10. O `latest.json` público anuncia a 1.1.0 e o instalador baixa pelo caminho do app. Manifesto do winget 1.1.0 gerado do instalador publicado e validado.
 
 ## Pedido do dono
 
@@ -56,4 +56,5 @@ D-078 a D-080.
 
 ## Precisa do dono
 
-1. Ok para o merge e, depois, para a tag `v1.1.0`.
+1. ~~Merge, tag e publicação~~: feitos.
+2. Ver a atualização 1.0.0 → 1.1.0 no próprio PC (primeira atualização real pelo app).
