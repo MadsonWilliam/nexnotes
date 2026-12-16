@@ -4,6 +4,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## [Não publicado]
 
+## [1.1.3] - 2026-12-16
+
+### Removido
+- A tela "Componentes" (vitrine do design system), o botão "Ver componentes" em Configurações > Aparência e o comando correspondente. Serviam só para avaliar o visual durante o desenvolvimento.
+
 ## [1.1.2] - 2026-12-10
 
 ### Adicionado

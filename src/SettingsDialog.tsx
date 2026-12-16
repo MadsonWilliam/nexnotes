@@ -29,7 +29,6 @@ export function SettingsDialog({
   look,
   prefs,
   tab: initialTab = "appearance",
-  onShowcase,
   data,
   onRestore,
   onImported,
@@ -41,7 +40,6 @@ export function SettingsDialog({
   look: UseAppearance;
   prefs: UsePrefs;
   tab?: SettingsTab;
-  onShowcase: () => void;
   data: DataApi;
   onRestore: (name: string) => Promise<void>;
   onImported: (count: number) => void;
@@ -92,7 +90,7 @@ export function SettingsDialog({
         ))}
       </div>
       <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-tab-${tab}`} className="nn-tabpanel">
-        {tab === "appearance" && <AppearanceSection look={look} onShowcase={onShowcase} />}
+        {tab === "appearance" && <AppearanceSection look={look} />}
         {tab === "window" && <WindowSection prefs={prefs} />}
         {tab === "shortcuts" && <ShortcutsSection prefs={prefs} onRecording={(r) => (recording.current = r)} />}
         {tab === "editor" && <EditorSection prefs={prefs} />}

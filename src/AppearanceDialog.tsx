@@ -48,22 +48,20 @@ export function AppearanceDialog({
   open,
   onOpenChange,
   look,
-  onShowcase,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   look: UseAppearance;
-  onShowcase: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Aparência" description="Tudo é salvo ao escolher.">
-      <AppearanceSection look={look} onShowcase={onShowcase} />
+      <AppearanceSection look={look} />
     </Dialog>
   );
 }
 
 /** Theme, colours and the note's text: the first group of Settings. */
-export function AppearanceSection({ look, onShowcase }: { look: UseAppearance; onShowcase: () => void }) {
+export function AppearanceSection({ look }: { look: UseAppearance }) {
   const { appearance: a, dark, update, notices, saveError } = look;
   const colorId = useId();
   const dirName = useId();
@@ -132,10 +130,6 @@ export function AppearanceSection({ look, onShowcase }: { look: UseAppearance; o
           Não foi possível guardar a escolha: {saveError}
         </p>
       )}
-
-      <div className="nn-row nn-row-end">
-        <Button onClick={onShowcase}>Ver componentes</Button>
-      </div>
     </>
   );
 }

@@ -1095,54 +1095,8 @@ mark {
   box-shadow: var(--nn-shadow);
 }
 
-/* ---------- Showcase ---------- */
-
-.nn-showcase {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.nn-showcase h3 {
-  margin: 6px 0 0;
-  font-family: var(--nn-font-title);
-  font-size: 15px;
-}
-
-.nn-sample {
-  margin: 0;
-  line-height: 1.7;
-}
-
 .nn-muted {
   color: var(--nn-muted);
-}
-
-.nn-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.nn-table th,
-.nn-table td {
-  text-align: left;
-  padding: 5px 6px;
-  border-bottom: 1px solid var(--nn-line);
-}
-
-.nn-table th {
-  color: var(--nn-muted);
-  font-weight: 600;
-}
-
-.nn-ok {
-  color: var(--nn-accent-text);
-}
-
-.nn-bad {
-  color: var(--nn-danger);
-  font-weight: 600;
 }
 
 /* ---------- Settings (M3) ---------- */

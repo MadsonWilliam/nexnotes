@@ -29,7 +29,6 @@ import { updateApi as defaultUpdateApi, UPDATE_EVENT, type Available, type Updat
 // all day (performance budget, D-051).
 const SettingsDialog = lazy(() => import("./SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 const Onboarding = lazy(() => import("./Onboarding").then((m) => ({ default: m.Onboarding })));
-const Showcase = lazy(() => import("./Showcase").then((m) => ({ default: m.Showcase })));
 const SearchDialog = lazy(() => import("./SearchDialog").then((m) => ({ default: m.SearchDialog })));
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const TrashDialog = lazy(() => import("./TrashDialog").then((m) => ({ default: m.TrashDialog })));
@@ -83,7 +82,7 @@ function statusLabel(s: SaveStatus): string {
 }
 
 type Loaded = { key: string; markdown: string; storedBody: string | null };
-type Dialogs = "settings" | "showcase" | "search" | "commands" | "trash" | "history" | "onboarding" | null;
+type Dialogs = "settings" | "search" | "commands" | "trash" | "history" | "onboarding" | null;
 
 type Props = {
   api?: NotesApi;
@@ -703,7 +702,6 @@ export default function App({
     { id: "look", label: "Aparência", icon: "palette", run: () => openSettings("appearance") },
     { id: "welcome", label: "Boas-vindas e dicas", icon: "grid", run: () => setDialog("onboarding") },
     { id: "keys", label: "Atalhos", icon: "keyboard", run: () => openSettings("shortcuts") },
-    { id: "showcase", label: "Componentes (vitrine)", icon: "grid", run: () => setDialog("showcase") },
   ], [current.id, current.pinned, duplicate, goBack, goForward, keymap, nav, newNote, openSettings, togglePin, trashCurrent]);
 
   return (
@@ -743,7 +741,6 @@ export default function App({
             look={look}
             prefs={prefs}
             tab={settingsTab}
-            onShowcase={open("showcase")}
             data={dataApi}
             onRestore={restoreBackup}
             updateApi={updateApi}
@@ -751,7 +748,6 @@ export default function App({
             onImported={(n) => notice(`${n} ${n === 1 ? "nota importada" : "notas importadas"}. Elas estão na busca (Ctrl+P).`)}
           />
         )}
-        {dialog === "showcase" && <Showcase open onOpenChange={close} look={look} />}
         {dialog === "search" && (
           <SearchDialog
             open
