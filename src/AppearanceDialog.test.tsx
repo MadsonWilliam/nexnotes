@@ -19,7 +19,7 @@ function lookWith(over: Partial<Appearance> = {}) {
 describe("AppearanceDialog", () => {
   it("every choice is applied at once (no Save button)", () => {
     const look = lookWith();
-    render(<AppearanceDialog open onOpenChange={() => {}} look={look} onShowcase={() => {}} />);
+    render(<AppearanceDialog open onOpenChange={() => {}} look={look} />);
     fireEvent.click(screen.getByLabelText("Claro"));
     expect(look.update).toHaveBeenCalledWith({ mode: "light" });
     fireEvent.click(screen.getByLabelText("Ember"));
@@ -27,12 +27,13 @@ describe("AppearanceDialog", () => {
     fireEvent.change(screen.getByLabelText("Cor de destaque"), { target: { value: "#000000" } });
     expect(look.update).toHaveBeenCalledWith({ accent: "#000000" });
     expect(screen.queryByRole("button", { name: /salvar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /componentes/i })).toBeNull(); // D-084
   });
 
   it("shows the adjustment notice and lets the user go back to the theme color", () => {
     const look = lookWith({ accent: "#000000" });
     look.notices = ["A cor escolhida sumiria no tema escuro: ela foi clareada para continuar visível."];
-    render(<AppearanceDialog open onOpenChange={() => {}} look={look} onShowcase={() => {}} />);
+    render(<AppearanceDialog open onOpenChange={() => {}} look={look} />);
     expect(screen.getByText(/foi clareada/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Usar a cor do tema" }));
     expect(look.update).toHaveBeenCalledWith({ accent: null });
@@ -41,7 +42,7 @@ describe("AppearanceDialog", () => {
   it("says when the choice could not be stored", () => {
     const look = lookWith();
     look.saveError = "banco indisponível";
-    render(<AppearanceDialog open onOpenChange={() => {}} look={look} onShowcase={() => {}} />);
+    render(<AppearanceDialog open onOpenChange={() => {}} look={look} />);
     expect(screen.getByRole("alert").textContent).toContain("banco indisponível");
   });
 });

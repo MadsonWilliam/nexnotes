@@ -160,7 +160,7 @@ export function textVars(a: Appearance): Record<string, string> {
   };
 }
 
-/** Contrast pairs the palette must satisfy (used by tests and by the showcase). */
+/** Contrast pairs the palette must satisfy (used by tests). */
 export function contrastPairs(p: Palette): { name: string; fg: Rgb; bg: Rgb; min: number }[] {
   const bg = rgb(p.bg);
   const markOnBg = composite(rgb(p.mark), p.markAlpha, bg);
